@@ -1725,6 +1725,44 @@ reqs    =
       "Extra", "Irrigation", "Tile"
     }
 
+[effect_well]
+type    = "Output_Add_Tile"
+value   = 1
+reqs    =
+    { "type",       "name", "range"
+      "Extra",      "Well", "Tile"
+      "OutputType", "Food", "Local"
+    }
+
+[effect_canal_trade]
+type    = "Output_Add_Tile"
+value   = 1
+reqs    =
+    { "type",       "name",  "range"
+      "Extra",      "Canal", "Tile"
+      "OutputType", "Trade", "Local"
+    }
+
+[effect_water_works_well]
+type    = "Output_Add_Tile"
+value   = 1
+reqs    =
+    { "type",       "name",        "range"
+      "Extra",      "Well",        "Tile"
+      "Building",   "Water Works", "City"
+      "OutputType", "Food",        "Local"
+    }
+
+[effect_water_works_canal]
+type    = "Output_Add_Tile"
+value   = 1
+reqs    =
+    { "type",       "name",        "range"
+      "Extra",      "Canal",       "Tile"
+      "Building",   "Water Works", "City"
+      "OutputType", "Trade",       "Local"
+    }
+
 [effect_irrigation_center]
 type    = "Irrigation_Pct"
 value	= 100

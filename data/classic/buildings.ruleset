@@ -1176,6 +1176,29 @@ Increases the food resources by 50% on each farmland tile which\
  have been irrigated a second time.\
 ")
 
+[building_water_works]
+name		= _("Water Works")
+genus		= "Improvement"
+reqs	=
+    { "type", "name",                  "range"
+      "Tech", "Hydraulic Engineering", "Player"
+    }
+graphic         = "b.aqueduct"
+graphic_alt     = "-"
+graphic_alt2    = "-"
+obsolete_by	=
+    { "type", "name", "range"
+    }
+build_cost	= 80
+upkeep		= 2
+sabotage	= 100
+sound		= "b_aqueduct"
+sound_alt	= "b_generic"
+sound_alt2      = "-"
+helptext	= _("\
+Improves the output of wells and canals worked by the city.\
+")
+
 [building_temple]
 name		= _("Temple")
 genus		= "Improvement"

@@ -96,3 +96,94 @@ function place_map_labels()
 end
 
 signal.connect("map_generated", "place_map_labels")
+
+local classic_resource_extras = {
+  "Gold", "Iron", "Game", "Furs", "Coal", "Fish", "Fruit", "Gems",
+  "Buffalo", "Wheat", "Oasis", "Peat", "Pheasant", "Resources",
+  "Ivory", "Silk", "Spice", "Whales", "Wine", "Oil", "Pearls",
+  "Salt", "Tea", "Uranium"
+}
+
+local hidden_resource_by_terrain = {
+  ["Desert"] = { "Salt", "Oil" },
+  ["Glacier"] = { "Oil", "Ivory" },
+  ["Hills"] = { "Coal", "Tea" },
+  ["Jungle"] = { "Gems", "Tea" },
+  ["Mountains"] = { "Gold", "Iron", "Uranium" },
+  ["Plains"] = { "Salt" },
+  ["Swamp"] = { "Peat" },
+  ["Tundra"] = { "Furs" }
+}
+
+local depletable_resources = {
+  ["Coal"] = true,
+  ["Gold"] = true,
+  ["Iron"] = true,
+  ["Oil"] = true,
+  ["Peat"] = true,
+  ["Salt"] = true,
+  ["Uranium"] = true
+}
+
+local function tile_has_resource(tile)
+  for _, extra in ipairs(classic_resource_extras) do
+    if tile:has_extra(extra) then
+      return true
+    end
+  end
+
+  return false
+end
+
+local function is_prospector(unit)
+  local utype = unit.utype
+
+  return utype:has_role("Explorer") or utype:has_flag("Workers")
+end
+
+local function discover_hidden_resource(unit, tile)
+  if tile == nil or tile.terrain == nil or tile_has_resource(tile) then
+    return
+  end
+
+  local choices = hidden_resource_by_terrain[tile.terrain:rule_name()]
+  if choices == nil then
+    return
+  end
+
+  local chance = 5
+  if unit.utype:has_role("Explorer") then
+    chance = 12
+  end
+
+  if random(1, 100) <= chance then
+    tile:create_extra(choices[random(1, #choices)])
+  end
+end
+
+function unit_moved_resource_discovery_callback(unit, src_tile, dst_tile)
+  if unit ~= nil and is_prospector(unit) then
+    discover_hidden_resource(unit, dst_tile)
+  end
+
+  return false
+end
+
+signal.connect("unit_moved", "unit_moved_resource_discovery_callback")
+
+function resource_depletion_callback(turn, year)
+  for place in whole_map_iterate() do
+    if place:has_extra("Mine") or place:has_extra("Oil Well") then
+      for resource, _ in pairs(depletable_resources) do
+        if place:has_extra(resource) and random(1, 1000) <= 2 then
+          place:remove_extra(resource)
+          break
+        end
+      end
+    end
+  end
+
+  return false
+end
+
+signal.connect("turn_begin", "resource_depletion_callback")

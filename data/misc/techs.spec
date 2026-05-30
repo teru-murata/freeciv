@@ -110,6 +110,10 @@ artists = "
  a.communism         a.flight             a.refining
  a.chivalry          a.leadership         a.writing
  a.feudalism         a.mass_production
+
+ Codex
+ a.alchemy           a.civil_service      a.eastern_philosophy
+ a.hydraulic_engineering a.future_tech    a.no_tech
 "
 
 
@@ -210,4 +214,10 @@ tiles = { "row", "column","tag"
   8, 5, "a.writing"
   8, 6, "a.environmentalism"
   8, 7, "a.fundamentalism"
+  8, 8, "a.alchemy"
+  8, 9, "a.civil_service"
+  9, 0, "a.eastern_philosophy"
+  9, 1, "a.hydraulic_engineering"
+  9, 2, "a.future_tech"
+  9, 3, "a.no_tech"
 }
