@@ -269,7 +269,7 @@ defense_bonus        = 0
 food                 = 1
 shield               = 0
 trade                = 2
-resources            = "Fish"
+resources            = "Fish", "Pearls"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 0
@@ -319,7 +319,7 @@ defense_bonus        = 0
 food                 = 1
 shield               = 0
 trade                = 2
-resources            = "Fish", "Whales"
+resources            = "Fish", "Whales", "Pearls"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 0
@@ -475,7 +475,7 @@ defense_bonus        = 0
 food                 = 0
 shield               = 1
 trade                = 0
-resources            = "Oasis", "Oil"
+resources            = "Oasis", "Oil", "Salt"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 100
@@ -635,7 +635,7 @@ defense_bonus        = 100
 food                 = 1
 shield               = 0
 trade                = 0
-resources            = "Coal", "Wine"
+resources            = "Coal", "Wine", "Tea"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 0
@@ -687,7 +687,7 @@ defense_bonus        = 50
 food                 = 1
 shield               = 0
 trade                = 0
-resources            = "Gems", "Fruit"
+resources            = "Gems", "Fruit", "Tea"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 0
@@ -740,7 +740,7 @@ defense_bonus        = 200
 food                 = 0
 shield               = 1
 trade                = 0
-resources            = "Gold", "Iron"
+resources            = "Gold", "Iron", "Uranium"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 0
@@ -791,7 +791,7 @@ defense_bonus        = 0
 food                 = 1
 shield               = 1
 trade                = 0
-resources            = "Buffalo", "Wheat"
+resources            = "Buffalo", "Wheat", "Salt"
 road_food_incr_pct   = 0
 road_shield_incr_pct = 0
 road_trade_incr_pct  = 100
@@ -1095,6 +1095,33 @@ identifier  = "x"
 shield      = 3 ; glacier used to have 4
 # glacier, desert
 
+[resource_pearls]
+extra       = "Pearls"
+identifier  = "1"
+trade       = 4
+# lake, ocean.
+
+[resource_salt]
+extra       = "Salt"
+identifier  = "2"
+shield      = 1
+trade       = 2
+# desert, plains.
+
+[resource_tea]
+extra       = "Tea"
+identifier  = "3"
+food        = 1
+trade       = 3
+# hills, jungle.
+
+[resource_uranium]
+extra       = "Uranium"
+identifier  = "4"
+shield      = 4
+trade       = 1
+# mountains.
+
 
 [extraui]
 
@@ -1246,7 +1273,7 @@ rmact_gfx_alt  = "-"
 rmact_gfx_alt2 = "-"
 build_time     = 0
 removal_time   = 0
-conflicts      = "Mine", "Oil Well"
+conflicts      = "Mine", "Oil Well", "Well"
 hidden_by      = "Farmland"
 helptext       = _("\
 Building an irrigation system on a suitable tile causes it to \
@@ -1285,7 +1312,7 @@ reqs           =
     }
 build_time     = 0
 removal_time   = 0
-conflicts      = "Irrigation", "Farmland"
+conflicts      = "Irrigation", "Farmland", "Well"
 helptext       = _("\
 Mines can be built on some types of terrain, which increases the \
 number of production points produced by that tile. Hills get an extra \
@@ -1314,7 +1341,7 @@ reqs           =
     }
 build_time     = 0
 removal_time   = 0
-conflicts      = "Irrigation", "Farmland"
+conflicts      = "Irrigation", "Farmland", "Well"
 helptext       = _("\
 Oil wells behave like mines (giving an extra production point), but \
 require more technology. Oil wells can be built on Desert with knowledge \
@@ -1436,7 +1463,7 @@ reqs           =
     }
 build_time     = 0
 removal_time   = 0
-conflicts      = "Mine", "Oil Well"
+conflicts      = "Mine", "Oil Well", "Well"
 ; /* xgettext:no-c-format */
 helptext       = _("\
 Once Refrigeration is known, irrigation systems can be upgraded to \
@@ -1573,6 +1600,65 @@ flags          = "ShowFlag"
 helptext       = _("\
 Buoys may be built in the ocean (by units on a sea-going vessel) to \
 allow their owner to see the surrounding tiles.\
+")
+
+[extra_well]
+name           = _("Well")
+category       = "Infra"
+causes         = "Base"
+rmcauses       = "Pillage"
+graphic        = "tx.irrigation"
+graphic_alt    = "-"
+activity_gfx   = "unit.irrigation"
+act_gfx_alt    = "unit.cultivate"
+act_gfx_alt2   = "-"
+rmact_gfx      = "None"
+rmact_gfx_alt  = "-"
+rmact_gfx_alt2 = "-"
+reqs           =
+    { "type",         "name",                  "range", "present", "quiet"
+      "Tech",         "Hydraulic Engineering", "Player", TRUE,      FALSE
+      "TerrainClass", "Land",                  "Tile",   TRUE,      FALSE
+      "UnitTypeFlag", "Workers",               "Local",  TRUE,      FALSE
+      "CityTile",     "Center",                "Tile",   FALSE,     TRUE
+      "Extra",        "Irrigation",            "Tile",   FALSE,     TRUE
+      "Extra",        "Farmland",              "Tile",   FALSE,     TRUE
+    }
+build_time     = 3
+removal_time   = 0
+conflicts      = "Irrigation", "Farmland", "Mine", "Oil Well"
+helptext       = _("\
+Wells provide one extra food on dry land tiles after Hydraulic Engineering. \
+They cannot share a tile with irrigation, farmland, mines, or oil wells.\
+")
+
+[extra_canal]
+name           = _("Canal")
+category       = "Infra"
+causes         = "Base"
+rmcauses       = "Pillage"
+graphic        = "road.river"
+graphic_alt    = "road.road"
+activity_gfx   = "unit.road"
+act_gfx_alt    = "-"
+act_gfx_alt2   = "-"
+rmact_gfx      = "None"
+rmact_gfx_alt  = "-"
+rmact_gfx_alt2 = "-"
+reqs           =
+    { "type",         "name",                  "range", "present", "quiet"
+      "Tech",         "Hydraulic Engineering", "Player", TRUE,      FALSE
+      "TerrainClass", "Land",                  "Tile",   TRUE,      FALSE
+      "UnitTypeFlag", "Workers",               "Local",  TRUE,      FALSE
+      "CityTile",     "Center",                "Tile",   FALSE,     TRUE
+    }
+build_time     = 6
+removal_time   = 0
+native_to      = "Sea", "Trireme"
+flags          = "NativeTile", "ConnectLand"
+helptext       = _("\
+Canals are land infrastructure that naval units can treat as native \
+terrain, creating artificial passages through narrow land barriers.\
 ")
 
 [extra_ruins]
@@ -1979,6 +2065,62 @@ rmact_gfx      = "None"
 rmact_gfx_alt  = "-"
 rmact_gfx_alt2 = "-"
 
+[extra_pearls]
+name           = _("Pearls")
+category       = "Resource"
+causes         = "Resource"
+;rmcauses       = ""
+graphic        = "ts.whales"
+graphic_alt    = "-"
+activity_gfx   = "None"
+act_gfx_alt    = "-"
+act_gfx_alt2   = "-"
+rmact_gfx      = "None"
+rmact_gfx_alt  = "-"
+rmact_gfx_alt2 = "-"
+
+[extra_salt]
+name           = _("Salt")
+category       = "Resource"
+causes         = "Resource"
+;rmcauses       = ""
+graphic        = "ts.oasis"
+graphic_alt    = "-"
+activity_gfx   = "None"
+act_gfx_alt    = "-"
+act_gfx_alt2   = "-"
+rmact_gfx      = "None"
+rmact_gfx_alt  = "-"
+rmact_gfx_alt2 = "-"
+
+[extra_tea]
+name           = _("Tea")
+category       = "Resource"
+causes         = "Resource"
+;rmcauses       = ""
+graphic        = "ts.spice"
+graphic_alt    = "-"
+activity_gfx   = "None"
+act_gfx_alt    = "-"
+act_gfx_alt2   = "-"
+rmact_gfx      = "None"
+rmact_gfx_alt  = "-"
+rmact_gfx_alt2 = "-"
+
+[extra_uranium]
+name           = _("Uranium")
+category       = "Resource"
+causes         = "Resource"
+;rmcauses       = ""
+graphic        = "ts.oil"
+graphic_alt    = "-"
+activity_gfx   = "None"
+act_gfx_alt    = "-"
+act_gfx_alt2   = "-"
+rmact_gfx      = "None"
+rmact_gfx_alt  = "-"
+rmact_gfx_alt2 = "-"
+
 ; /* <-- avoid gettext warnings
 ;
 ; Base types:
@@ -2017,6 +2159,14 @@ gui_type       = "Airbase"
 extra          = "Buoy"
 gui_type       = "Fortress"
 vision_main_sq = 5
+
+[base_well]
+extra          = "Well"
+gui_type       = "Other"
+
+[base_canal]
+extra          = "Canal"
+gui_type       = "Other"
 
 ; /* <-- avoid gettext warnings
 ;

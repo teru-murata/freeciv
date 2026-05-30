@@ -118,6 +118,15 @@ flags    = ""
 graphic     = "a.advanced_flight"
 graphic_alt = "-"
 
+[advance_alchemy]
+name     = _("Alchemy")
+req1     = "Eastern Philosophy"
+req2     = "Mathematics"
+flags    = ""
+graphic     = "a.alchemy"
+graphic_alt = "a.chemistry"
+helptext = _("Provides an alternative eastern path toward Gunpowder.")
+
 [advance_alphabet]
 name     = _("Alphabet")
 req1     = "None"
@@ -268,6 +277,15 @@ Allows Settlers, Workers and Engineers to build fortresses, and to \
 build oil wells on Desert tiles.\
 ")
 
+[advance_civil_service]
+name     = _("Civil Service")
+req1     = "Eastern Philosophy"
+req2     = "The Republic"
+flags    = ""
+graphic     = "a.civil_service"
+graphic_alt = "a.the_republic"
+helptext = _("Improves organized administration and unlocks hydraulic engineering.")
+
 [advance_currency]
 name     = _("Currency")
 req1     = "Bronze Working"
@@ -308,6 +326,15 @@ req2     = "Electricity"
 flags    = ""
 graphic     = "a.electronics"
 graphic_alt = "-"
+
+[advance_eastern_philosophy]
+name     = _("Eastern Philosophy")
+req1     = "Mysticism"
+req2     = "Literacy"
+flags    = ""
+graphic     = "a.eastern_philosophy"
+graphic_alt = "a.philosophy"
+helptext = _("Opens an eastern branch for statecraft, water management, and alchemy.")
 
 [advance_engineering]
 name     = _("Engineering")
@@ -384,11 +411,22 @@ graphic_alt = "-"
 
 [advance_gunpowder]
 name     = _("Gunpowder")
-req1     = "Invention"
+req1     = "Alchemy"
 req2     = "Iron Working"
 flags    = ""
 graphic     = "a.gunpowder"
 graphic_alt = "-"
+
+[advance_hydraulic_engineering]
+name     = _("Hydraulic Engineering")
+req1     = "Engineering"
+req2     = "Civil Service"
+flags    = ""
+graphic     = "a.hydraulic_engineering"
+graphic_alt = "a.engineering"
+helptext = _("\
+Allows Workers and Engineers to build wells and canals.\
+")
 
 [advance_horseback_riding]
 name     = _("Horseback Riding")
