@@ -427,7 +427,7 @@ int blit_entire_src(SDL_Surface *psrc, SDL_Surface *pdest,
   Return the pixel value at (x, y)
   NOTE: The surface must be locked before calling this!
 **************************************************************************/
-Uint32 get_pixel(SDL_Surface *surf, Sint16 x, Sint16 y)
+Uint32 get_pixel(SDL_Surface *surf, int x, int y)
 {
   if (!surf) {
     return 0x0;
@@ -631,6 +631,11 @@ bool set_video_mode(unsigned width, unsigned height, unsigned flags_in)
   }
 
   if (!create_surfaces(width, height)) {
+    return FALSE;
+  }
+
+  if (!SDL_StartTextInput(main_data.screen)) {
+    log_fatal(_("Failed to start text input: %s"), SDL_GetError());
     return FALSE;
   }
 

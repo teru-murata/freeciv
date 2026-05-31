@@ -15,8 +15,7 @@
 #include <fc_config.h>
 #endif
 
-#include <math.h> /* ceil, floor */
-#include <stdarg.h>
+#include <math.h> /* ceil(), floor() */
 
 /* utility */
 #include "astring.h"
@@ -33,6 +32,7 @@
 #include "oblig_reqs.h"
 #include "research.h"
 #include "server_settings.h"
+#include "specialist.h"
 #include "unit.h"
 
 
@@ -75,6 +75,9 @@ unit_action_new(action_id id,
 static struct action *
 player_action_new(action_id id,
                   enum action_result result);
+static struct action *
+city_action_new(action_id id,
+                enum action_result result);
 
 static bool is_enabler_active(const struct action_enabler *enabler,
                               const struct req_context *actor,
@@ -823,6 +826,12 @@ static void hard_code_actions(void)
   actions[ACTION_CIVIL_WAR] =
       player_action_new(ACTION_CIVIL_WAR, ACTRES_ENABLER_CHECK);
 
+  actions[ACTION_FINISH_UNIT] =
+      city_action_new(ACTION_FINISH_UNIT, ACTRES_ENABLER_CHECK);
+
+  actions[ACTION_FINISH_BUILDING] =
+      city_action_new(ACTION_FINISH_BUILDING, ACTRES_ENABLER_CHECK);
+
   /* The structure even for these need to be created, for
    * the action_id_rule_name() to work on iterations. */
 
@@ -926,11 +935,11 @@ void actions_free(void)
 
   for (i = 0; i < ACTRES_LAST; i++) {
     action_list_destroy(actlist_by_result[i]);
-    actlist_by_result[i] = NULL;
+    actlist_by_result[i] = nullptr;
   }
   for (i = 0; i < ACTIVITY_LAST; i++) {
     action_list_destroy(actlist_by_activity[i]);
-    actlist_by_activity[i] = NULL;
+    actlist_by_activity[i] = nullptr;
   }
 }
 
@@ -964,6 +973,7 @@ bool actions_are_ready(void)
   Create a new action.
 **************************************************************************/
 static struct action *action_new(action_id id,
+                                 enum action_actor_kind aak,
                                  enum action_result result,
                                  const int min_distance,
                                  const int max_distance,
@@ -991,7 +1001,7 @@ static struct action *action_new(action_id id,
   /* Not set here */
   BV_CLR_ALL(action->sub_results);
 
-  action->actor_kind = AAK_UNIT;
+  action->actor_kind = aak;
   action->target_kind = actres_target_kind_default(result);
   action->sub_target_kind = actres_sub_target_kind_default(result);
   action->target_complexity = actres_target_compl_calc(result);
@@ -1036,7 +1046,7 @@ unit_action_new(action_id id,
                 const int max_distance,
                 bool actor_consuming_always)
 {
-  struct action *act = action_new(id, result,
+  struct action *act = action_new(id, AAK_UNIT, result,
                                   min_distance, max_distance,
                                   actor_consuming_always);
 
@@ -1052,11 +1062,22 @@ unit_action_new(action_id id,
 /**********************************************************************//**
   Create a new action performed by a player actor.
 **************************************************************************/
-static struct action *
-player_action_new(action_id id,
-                  enum action_result result)
+static struct action *player_action_new(action_id id,
+                                        enum action_result result)
 {
-  struct action *act = action_new(id, result,
+  struct action *act = action_new(id, AAK_PLAYER, result,
+                                  0, 0, FALSE);
+
+  return act;
+}
+
+/**********************************************************************//**
+  Create a new action performed by a city actor.
+**************************************************************************/
+static struct action *city_action_new(action_id id,
+                                      enum action_result result)
+{
+  struct action *act = action_new(id, AAK_CITY, result,
                                   0, 0, FALSE);
 
   return act;
@@ -1074,7 +1095,7 @@ bool action_id_exists(const action_id act_id)
 /**********************************************************************//**
   Return the action with the given name.
 
-  Returns NULL if no action with the given name exists.
+  Returns nullptr if no action with the given name exists.
 **************************************************************************/
 struct action *action_by_rule_name(const char *name)
 {
@@ -1086,7 +1107,7 @@ struct action *action_by_rule_name(const char *name)
 
     log_verbose("Asked for non existing action named %s", name);
 
-    return NULL;
+    return nullptr;
   }
 
   return action_by_number(act_id);
@@ -1131,7 +1152,7 @@ enum action_sub_target_kind action_get_sub_target_kind(
 **************************************************************************/
 bool action_has_complex_target(const struct action *paction)
 {
-  fc_assert_ret_val(paction != NULL, FALSE);
+  fc_assert_ret_val(paction != nullptr, FALSE);
 
   return paction->target_complexity >= ACT_TGT_COMPL_FLEXIBLE;
 }
@@ -1144,7 +1165,7 @@ bool action_has_complex_target(const struct action *paction)
 **************************************************************************/
 bool action_requires_details(const struct action *paction)
 {
-  fc_assert_ret_val(paction != NULL, FALSE);
+  fc_assert_ret_val(paction != nullptr, FALSE);
 
   return paction->target_complexity >= ACT_TGT_COMPL_MANDATORY;
 }
@@ -1249,7 +1270,7 @@ const char *action_id_rule_name(action_id act_id)
 **************************************************************************/
 const char *action_id_name_translation(action_id act_id)
 {
-  return action_prepare_ui_name(act_id, "", ACTPROB_NA, NULL);
+  return action_prepare_ui_name(act_id, "", ACTPROB_NA, nullptr);
 }
 
 /**********************************************************************//**
@@ -1258,12 +1279,12 @@ const char *action_id_name_translation(action_id act_id)
 const char *action_get_ui_name_mnemonic(action_id act_id,
                                         const char *mnemonic)
 {
-  return action_prepare_ui_name(act_id, mnemonic, ACTPROB_NA, NULL);
+  return action_prepare_ui_name(act_id, mnemonic, ACTPROB_NA, nullptr);
 }
 
 /**********************************************************************//**
   Returns a text representation of the action probability prob unless it
-  is a signal. Returns NULL if prob is a signal.
+  is a signal. Returns nullptr if prob is a signal.
 
   The returned string is in statically allocated astring, and thus this
   function is not thread-safe.
@@ -1279,7 +1300,7 @@ static const char *action_prob_to_text(const struct act_prob prob)
               || action_prob_not_relevant(prob));
 
     /* Unknown because of missing server support or should not exits. */
-    return NULL;
+    return nullptr;
   }
 
   if (prob.min == prob.max) {
@@ -1330,7 +1351,7 @@ const char *action_prepare_ui_name(action_id act_id, const char *mnemonic,
                           "Invalid action %d", act_id);
 
     /* and no custom text will be inserted */
-    fc_assert(custom == NULL || custom[0] == '\0');
+    fc_assert(custom == nullptr || custom[0] == '\0');
 
     /* Make the best of what is known */
     astr_set(&ui_name_str, _("%s%s (name may be wrong)"),
@@ -1343,7 +1364,7 @@ const char *action_prepare_ui_name(action_id act_id, const char *mnemonic,
   probtxt = action_prob_to_text(prob);
 
   /* Format the info part of the action's UI name. */
-  if (probtxt != NULL && custom != NULL) {
+  if (probtxt != nullptr && custom != nullptr) {
     /* TRANS: action UI name's info part with custom info and probability.
      * Hint: you can move the paren handling from this string to the action
      * names if you need to add extra information (like a mnemonic letter
@@ -1353,7 +1374,7 @@ const char *action_prepare_ui_name(action_id act_id, const char *mnemonic,
      * to add the extra information to every action name or remove the
      * surrounding parens. */
     astr_set(&chance, _(" (%s; %s)"), custom, probtxt);
-  } else if (probtxt != NULL) {
+  } else if (probtxt != nullptr) {
     /* TRANS: action UI name's info part with probability.
      * Hint: you can move the paren handling from this string to the action
      * names if you need to add extra information (like a mnemonic letter
@@ -1363,7 +1384,7 @@ const char *action_prepare_ui_name(action_id act_id, const char *mnemonic,
      * to add the extra information to every action name or remove the
      * surrounding parens. */
     astr_set(&chance, _(" (%s)"), probtxt);
-  } else if (custom != NULL) {
+  } else if (custom != nullptr) {
     /* TRANS: action UI name's info part with custom info.
      * Hint: you can move the paren handling from this string to the action
      * names if you need to add extra information (like a mnemonic letter
@@ -1559,20 +1580,20 @@ struct action_enabler_list *
 action_enablers_for_action(action_id action)
 {
   /* Sanity check: a non existing action doesn't have enablers. */
-  fc_assert_ret_val(action_id_exists(action), NULL);
+  fc_assert_ret_val(action_id_exists(action), nullptr);
 
   return action_enablers_by_action[action];
 }
 
 /**********************************************************************//**
   Returns a suggestion to add an obligatory hard requirement to an action
-  enabler or NULL if no hard obligatory reqs were missing. It is the
+  enabler or nullptr if no hard obligatory reqs were missing. It is the
   responsibility of the caller to free the suggestion when it is done with
   it.
 
   @param enabler the action enabler to suggest a fix for.
   @param oblig   hard obligatory requirements to check
-  @return a problem with fix suggestions or NULL if no obligatory hard
+  @return a problem with fix suggestions or nullptr if no obligatory hard
           requirement problems were detected.
 **************************************************************************/
 static struct req_vec_problem *
@@ -1583,15 +1604,15 @@ ae_suggest_repair_if_no_oblig(const struct action_enabler *enabler,
 
   /* Sanity check: a non existing action enabler is missing but it doesn't
    * miss any obligatory hard requirements. */
-  fc_assert_ret_val(enabler, NULL);
+  fc_assert_ret_val(enabler, nullptr);
 
   /* Sanity check: a non existing action doesn't have any obligatory hard
    * requirements. */
-  fc_assert_ret_val(action_id_exists(enabler_get_action_id(enabler)), NULL);
+  fc_assert_ret_val(action_id_exists(enabler_get_action_id(enabler)), nullptr);
   paction = enabler_get_action(enabler);
 
   /* No obligatory hard requirements. */
-  fc_assert_ret_val(oblig, NULL);
+  fc_assert_ret_val(oblig, nullptr);
 
   obligatory_req_vector_iterate(oblig, obreq) {
     struct req_vec_problem *out;
@@ -1667,16 +1688,16 @@ ae_suggest_repair_if_no_oblig(const struct action_enabler *enabler,
   } obligatory_req_vector_iterate_end;
 
   /* No obligatory req problems found. */
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Returns a suggestion to add an obligatory hard requirement to an action
-  enabler or NULL if no hard obligatory reqs were missing. It is the
+  enabler or nullptr if no hard obligatory reqs were missing. It is the
   responsibility of the caller to free the suggestion when it is done with
   it.
   @param enabler the action enabler to suggest a fix for.
-  @return a problem with fix suggestions or NULL if no obligatory hard
+  @return a problem with fix suggestions or nullptr if no obligatory hard
           requirement problems were detected.
 **************************************************************************/
 struct req_vec_problem *
@@ -1688,17 +1709,17 @@ action_enabler_suggest_repair_oblig(const struct action_enabler *enabler)
 
   /* Sanity check: a non existing action enabler is missing but it doesn't
    * miss any obligatory hard requirements. */
-  fc_assert_ret_val(enabler, NULL);
+  fc_assert_ret_val(enabler, nullptr);
 
   /* Sanity check: a non existing action doesn't have any obligatory hard
    * requirements. */
-  fc_assert_ret_val(action_id_exists(enabler_get_action_id(enabler)), NULL);
+  fc_assert_ret_val(action_id_exists(enabler_get_action_id(enabler)), nullptr);
   paction = enabler_get_action(enabler);
 
   if (paction->result != ACTRES_NONE) {
     /* A hard coded action result may mean obligatory requirements. */
     out = ae_suggest_repair_if_no_oblig(enabler, oblig_hard_reqs_get(paction->result));
-    if (out != NULL) {
+    if (out != nullptr) {
       return out;
     }
   }
@@ -1714,18 +1735,18 @@ action_enabler_suggest_repair_oblig(const struct action_enabler *enabler)
     /* The action has this sub result. Check its hard requirements. */
     out = ae_suggest_repair_if_no_oblig(enabler,
                                         oblig_hard_reqs_get_sub(sub_res));
-    if (out != NULL) {
+    if (out != nullptr) {
       return out;
     }
   }
 
   /* No obligatory req problems found. */
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Returns the first local DiplRel requirement in the specified requirement
-  vector or NULL if it doesn't have a local DiplRel requirement.
+  vector or nullptr if it doesn't have a local DiplRel requirement.
   @param vec the requirement vector to look in
   @return the first local DiplRel requirement.
 **************************************************************************/
@@ -1739,39 +1760,14 @@ req_vec_first_local_diplrel(const struct requirement_vector *vec)
     }
   } requirement_vector_iterate_end;
 
-  return NULL;
-}
-
-/**********************************************************************//**
-  Returns the first requirement in the specified requirement vector that
-  contradicts the specified requirement or NULL if no contradiction was
-  detected.
-  @param req the requirement that may contradict the vector
-  @param vec the requirement vector to look in
-  @return the first local DiplRel requirement.
-**************************************************************************/
-static struct requirement *
-req_vec_first_contradiction_in_vec(const struct requirement *req,
-                                   const struct requirement_vector *vec)
-{
-  /* If the requirement is contradicted by any requirement in the vector it
-   * contradicts the entire requirement vector. */
-  requirement_vector_iterate(vec, preq) {
-    if (are_requirements_contradictions(req, preq)) {
-      return preq;
-    }
-  } requirement_vector_iterate_end;
-
-  /* Not a singe requirement in the requirement vector is contradicted be
-   * the specified requirement. */
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Detects a local DiplRel requirement in a tile targeted action without
   an explicit claimed requirement in the target reqs.
   @param enabler the enabler to look at
-  @return the problem or NULL if no problem was found
+  @return the problem or nullptr if no problem was found
 **************************************************************************/
 static struct req_vec_problem *
 enabler_tile_tgt_local_diplrel_implies_claimed(
@@ -1787,13 +1783,13 @@ enabler_tile_tgt_local_diplrel_implies_claimed(
 
   if (action_get_target_kind(paction) != ATK_TILE) {
     /* Not tile targeted */
-    return NULL;
+    return nullptr;
   }
 
   local_diplrel = req_vec_first_local_diplrel(&enabler->actor_reqs);
-  if (local_diplrel == NULL) {
+  if (local_diplrel == nullptr) {
     /* No local diplrel */
-    return NULL;
+    return nullptr;
   }
 
   /* Tile is unclaimed as a requirement. */
@@ -1808,7 +1804,7 @@ enabler_tile_tgt_local_diplrel_implies_claimed(
 
   if (claimed_req) {
     /* Already clear */
-    return NULL;
+    return nullptr;
   }
 
   /* Tile is claimed as a requirement. */
@@ -1842,7 +1838,7 @@ enabler_tile_tgt_local_diplrel_implies_claimed(
 
 /**********************************************************************//**
   Returns the first action enabler specific contradiction in the specified
-  enabler or NULL if no enabler specific contradiction is found.
+  enabler or nullptr if no enabler specific contradiction is found.
   @param enabler the enabler to look at
   @return the first problem and maybe a suggested fix
 **************************************************************************/
@@ -1859,13 +1855,13 @@ enabler_first_self_contradiction(const struct action_enabler *enabler)
 
   if (action_get_target_kind(paction) != ATK_TILE) {
     /* Not tile targeted */
-    return NULL;
+    return nullptr;
   }
 
   local_diplrel = req_vec_first_local_diplrel(&enabler->actor_reqs);
-  if (local_diplrel == NULL) {
+  if (local_diplrel == nullptr) {
     /* No local diplrel */
-    return NULL;
+    return nullptr;
   }
 
   /* Tile is claimed as a requirement. */
@@ -1878,9 +1874,9 @@ enabler_first_self_contradiction(const struct action_enabler *enabler)
   unclaimed_req = req_vec_first_contradiction_in_vec(&tile_is_claimed,
                                                      &enabler->target_reqs);
 
-  if (unclaimed_req == NULL) {
+  if (unclaimed_req == nullptr) {
     /* No unclaimed req */
-    return NULL;
+    return nullptr;
   }
 
   out = req_vec_problem_new(
@@ -1914,7 +1910,7 @@ enabler_first_self_contradiction(const struct action_enabler *enabler)
 }
 
 /**********************************************************************//**
-  Returns a suggestion to fix the specified action enabler or NULL if no
+  Returns a suggestion to fix the specified action enabler or nullptr if no
   fix is found to be needed. It is the responsibility of the caller to
   free the suggestion with req_vec_problem_free() when it is done with it.
 **************************************************************************/
@@ -1924,7 +1920,7 @@ action_enabler_suggest_repair(const struct action_enabler *enabler)
   struct req_vec_problem *out;
 
   out = action_enabler_suggest_repair_oblig(enabler);
-  if (out != NULL) {
+  if (out != nullptr) {
     return out;
   }
 
@@ -1932,36 +1928,36 @@ action_enabler_suggest_repair(const struct action_enabler *enabler)
   out = req_vec_suggest_repair(&enabler->actor_reqs,
                                action_enabler_vector_number,
                                enabler);
-  if (out != NULL) {
+  if (out != nullptr) {
     return out;
   }
 
   out = req_vec_suggest_repair(&enabler->target_reqs,
                                action_enabler_vector_number,
                                enabler);
-  if (out != NULL) {
+  if (out != nullptr) {
     return out;
   }
 
   /* Enabler specific contradictions. */
   out = enabler_first_self_contradiction(enabler);
-  if (out != NULL) {
+  if (out != nullptr) {
     return out;
   }
 
   /* Needed in action not enabled explanation finding. */
   out = enabler_tile_tgt_local_diplrel_implies_claimed(enabler);
-  if (out != NULL) {
+  if (out != nullptr) {
     return out;
   }
 
   /* No problems found. */
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Returns the first action enabler specific clarification possibility in
-  the specified enabler or NULL if no enabler specific contradiction is
+  the specified enabler or nullptr if no enabler specific contradiction is
   found.
   @param enabler the enabler to look at
   @return the first problem and maybe a suggested fix
@@ -1971,13 +1967,13 @@ enabler_first_clarification(const struct action_enabler *enabler)
 {
   struct req_vec_problem *out;
 
-  out = NULL;
+  out = nullptr;
 
   return out;
 }
 
 /**********************************************************************//**
-  Returns a suggestion to improve the specified action enabler or NULL if
+  Returns a suggestion to improve the specified action enabler or nullptr if
   nothing to improve is found to be needed. It is the responsibility of the
   caller to free the suggestion when it is done with it. A possible
   improvement isn't always an error.
@@ -2032,7 +2028,7 @@ action_enabler_suggest_improvement(const struct action_enabler *enabler)
                                 action_rule_name(paction));
     }
   }
-  if (out != NULL) {
+  if (out != nullptr) {
     return out;
   }
 
@@ -2065,7 +2061,7 @@ action_enabler_vector_number(const void *enabler,
 
 /********************************************************************//**
   Returns a writable pointer to the specified requirement vector in the
-  action enabler or NULL if the action enabler doesn't have a requirement
+  action enabler or nullptr if the action enabler doesn't have a requirement
   vector with that requirement vector number.
   @param enabler the action enabler that may own the vector.
   @param number the item's requirement vector number.
@@ -2077,7 +2073,7 @@ action_enabler_vector_by_number(const void *enabler,
 {
   struct action_enabler *ae = (struct action_enabler *)enabler;
 
-  fc_assert_ret_val(number >= 0, NULL);
+  fc_assert_ret_val(number >= 0, nullptr);
 
   switch (number) {
   case 0:
@@ -2085,16 +2081,16 @@ action_enabler_vector_by_number(const void *enabler,
   case 1:
     return &ae->target_reqs;
   default:
-    return NULL;
+    return nullptr;
   }
 }
 
 /*********************************************************************//**
   Returns the name of the given requirement vector number n in an action
-  enabler or NULL if enablers don't have a requirement vector with that
+  enabler or nullptr if enablers don't have a requirement vector with that
   number.
   @param vec the requirement vector to name
-  @return the requirement vector name or NULL.
+  @return the requirement vector name or nullptr.
 **************************************************************************/
 const char *action_enabler_vector_by_number_name(req_vec_num_in_item vec)
 {
@@ -2106,20 +2102,20 @@ const char *action_enabler_vector_by_number_name(req_vec_num_in_item vec)
     /* TRANS: requirement vector in an action enabler (ruledit) */
     return _("target_reqs");
   default:
-    return NULL;
+    return nullptr;
   }
 }
 
 /**********************************************************************//**
   Returns the local building type of a city target.
 
-  target_city can't be NULL
+  target_city can't be nullptr
 **************************************************************************/
 static const struct impr_type *
 tgt_city_local_building(const struct city *target_city)
 {
   /* Only used with city targets */
-  fc_assert_ret_val(target_city, NULL);
+  fc_assert_ret_val(target_city, nullptr);
 
   if (target_city->production.kind == VUT_IMPROVEMENT) {
     /* The local building is what the target city currently is building. */
@@ -2129,20 +2125,20 @@ tgt_city_local_building(const struct city *target_city)
      * being built. */
     /* TODO: Consider making the local building the target building for
      * actions that allows specifying a building target. */
-    return NULL;
+    return nullptr;
   }
 }
 
 /**********************************************************************//**
   Returns the local unit type of a city target.
 
-  target_city can't be NULL
+  target_city can't be nullptr
 **************************************************************************/
 static const struct unit_type *
 tgt_city_local_utype(const struct city *target_city)
 {
   /* Only used with city targets */
-  fc_assert_ret_val(target_city, NULL);
+  fc_assert_ret_val(target_city, nullptr);
 
   if (target_city->production.kind == VUT_UTYPE) {
     /* The local unit type is what the target city currently is
@@ -2151,7 +2147,7 @@ tgt_city_local_utype(const struct city *target_city)
   } else {
     /* In the current semantic the local utype is always the type of the
      * unit being built. */
-    return NULL;
+    return nullptr;
   }
 }
 
@@ -2170,26 +2166,26 @@ blocked_find_target_tile(const struct action *act,
                          const struct city *target_city,
                          const struct unit *target_unit)
 {
-  if (target_tile_arg != NULL) {
+  if (target_tile_arg != nullptr) {
     /* Trust the caller. */
     return target_tile_arg;
   }
 
   /* Action should always be set */
-  fc_assert_ret_val(act, NULL);
+  fc_assert_ret_val(act, nullptr);
 
   switch (action_get_target_kind(act)) {
   case ATK_CITY:
-    fc_assert_ret_val(target_city, NULL);
+    fc_assert_ret_val(target_city, nullptr);
     return city_tile(target_city);
   case ATK_UNIT:
-    if (target_unit == NULL) {
-      fc_assert(target_unit != NULL);
-      return NULL;
+    if (target_unit == nullptr) {
+      fc_assert(target_unit != nullptr);
+      return nullptr;
     }
     return unit_tile(target_unit);
   case ATK_STACK:
-    fc_assert_ret_val(target_unit || target_tile_arg, NULL);
+    fc_assert_ret_val(target_unit || target_tile_arg, nullptr);
     if (target_unit) {
       return unit_tile(target_unit);
     }
@@ -2197,7 +2193,7 @@ blocked_find_target_tile(const struct action *act,
     fc__fallthrough;
   case ATK_TILE:
   case ATK_EXTRAS:
-    fc_assert_ret_val(target_tile_arg, NULL);
+    fc_assert_ret_val(target_tile_arg, nullptr);
     return target_tile_arg;
   case ATK_SELF:
     if (actor_unit != nullptr) {
@@ -2230,33 +2226,33 @@ blocked_find_target_city(const struct action *act,
                          const struct city *target_city_arg,
                          const struct unit *target_unit)
 {
-  if (target_city_arg != NULL) {
+  if (target_city_arg != nullptr) {
     /* Trust the caller. */
     return target_city_arg;
   }
 
   /* action should always be set */
-  fc_assert_ret_val(act, NULL);
+  fc_assert_ret_val(act, nullptr);
 
   switch (action_get_target_kind(act)) {
   case ATK_CITY:
-    fc_assert_ret_val(target_city_arg, NULL);
+    fc_assert_ret_val(target_city_arg, nullptr);
     return target_city_arg;
   case ATK_UNIT:
-    fc_assert_ret_val(target_unit, NULL);
-    fc_assert_ret_val(unit_tile(target_unit), NULL);
+    fc_assert_ret_val(target_unit, nullptr);
+    fc_assert_ret_val(unit_tile(target_unit), nullptr);
     return tile_city(unit_tile(target_unit));
   case ATK_STACK:
-    fc_assert_ret_val(target_unit || target_tile, NULL);
+    fc_assert_ret_val(target_unit || target_tile, nullptr);
     if (target_unit) {
-      fc_assert_ret_val(unit_tile(target_unit), NULL);
+      fc_assert_ret_val(unit_tile(target_unit), nullptr);
       return tile_city(unit_tile(target_unit));
     }
 
     fc__fallthrough;
   case ATK_TILE:
   case ATK_EXTRAS:
-    fc_assert_ret_val(target_tile, NULL);
+    fc_assert_ret_val(target_tile, nullptr);
     return tile_city(target_tile);
   case ATK_SELF:
     if (actor_unit != nullptr) {
@@ -2274,11 +2270,11 @@ blocked_find_target_city(const struct action *act,
 
   fc_assert_msg(FALSE, "Bad action target kind %d for action %s",
                 action_get_target_kind(act), action_rule_name(act));
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
-  Returns the action that blocks the specified action or NULL if the
+  Returns the action that blocks the specified action or nullptr if the
   specified action isn't blocked.
 
   An action that can block another blocks when it is forced and possible.
@@ -2300,8 +2296,10 @@ struct action *action_is_blocked_by(const struct civ_map *nmap,
   action_iterate(blocker_id) {
     struct action *blocker = action_by_number(blocker_id);
 
-    fc_assert_action(action_get_actor_kind(blocker) == AAK_UNIT,
-                     continue);
+    if (action_get_actor_kind(blocker) != AAK_UNIT) {
+      /* Currently, only unit's actions may block each other */
+      continue;
+    }
 
     if (!action_would_be_blocked_by(act, blocker)) {
       /* It doesn't matter if it is legal. It won't block the action. */
@@ -2345,7 +2343,7 @@ struct action *action_is_blocked_by(const struct civ_map *nmap,
         continue;
       }
       if (is_action_enabled_unit_on_tile(nmap, blocker->id,
-                                         actor_unit, target_tile, NULL)) {
+                                         actor_unit, target_tile, nullptr)) {
         return blocker;
       }
       break;
@@ -2355,7 +2353,7 @@ struct action *action_is_blocked_by(const struct civ_map *nmap,
         continue;
       }
       if (is_action_enabled_unit_on_extras(nmap, blocker->id,
-                                           actor_unit, target_tile, NULL)) {
+                                           actor_unit, target_tile, nullptr)) {
         return blocker;
       }
       break;
@@ -2372,7 +2370,7 @@ struct action *action_is_blocked_by(const struct civ_map *nmap,
   } action_iterate_end;
 
   /* Not blocked. */
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
@@ -2402,8 +2400,8 @@ action_actor_utype_hard_reqs_ok_full(const struct action *paction,
 {
   switch (paction->result) {
   case ACTRES_JOIN_CITY:
-    if (actor_unittype->pop_cost <= 0) {
-      /* Reason: Must have population to add. */
+    if (actor_unittype->pop_cost <= 0 && !is_super_specialist(actor_unittype->spec_type)) {
+      /* Reason: Must have something to add. */
       return FALSE;
     }
     break;
@@ -2485,7 +2483,7 @@ action_actor_utype_hard_reqs_ok_full(const struct action *paction,
       struct unit_class *pclass = utype_class(actor_unittype);
 
       /* Use cache when it has been initialized */
-      if (pclass->cache.native_bases != NULL) {
+      if (pclass->cache.native_bases != nullptr) {
         /* Extra being native one is a hard requirement */
         extra_type_list_iterate(pclass->cache.native_bases, pextra) {
           if (!territory_claiming_base(pextra->data.base)) {
@@ -2620,8 +2618,8 @@ action_actor_utype_hard_reqs_ok(const struct action *paction,
   omniscient.
 
 
-  Passing NULL for actor is equivalent to passing an empty context. This
-  may or may not be legal depending on the action.
+  Passing nullptr for actor is equivalent to passing an empty context.
+  This may or may not be legal depending on the action.
 **************************************************************************/
 static enum fc_tristate
 action_hard_reqs_actor(const struct civ_map *nmap,
@@ -2632,7 +2630,7 @@ action_hard_reqs_actor(const struct civ_map *nmap,
 {
   enum action_result result = paction->result;
 
-  if (actor == NULL) {
+  if (actor == nullptr) {
     actor = req_context_empty();
   }
 
@@ -2661,7 +2659,7 @@ action_hard_reqs_actor(const struct civ_map *nmap,
       /* Obligatory hard requirement. Checked here too since
        * action_hard_reqs_actor() may be called before any
        * action enablers are checked. */
-      if (actor->city == NULL) {
+      if (actor->city == nullptr) {
         /* No city to airlift from. */
         return TRI_NO;
       }
@@ -2807,7 +2805,7 @@ action_hard_reqs_actor(const struct civ_map *nmap,
      the player don't have access to be used in a test it must check if
      the evaluation can see the thing being tested.
 
-  Passing NULL for actor or target is equivalent to passing an empty
+  Passing nullptr for actor or target is equivalent to passing an empty
   context. This may or may not be legal depending on the action.
 **************************************************************************/
 static enum fc_tristate
@@ -2822,28 +2820,32 @@ is_action_possible(const struct civ_map *nmap,
   enum fc_tristate out;
   struct action *paction = action_by_number(wanted_action);
   enum action_target_kind tkind = action_get_target_kind(paction);
+  const struct tile *atile = nullptr, *ttile = nullptr;
 
-  if (actor == NULL) {
+  if (actor == nullptr) {
     actor = req_context_empty();
+  } else {
+    atile = actor->tile;
   }
-  if (target == NULL) {
+  if (target == nullptr) {
     target = req_context_empty();
+  } else {
+    ttile = target->tile;
   }
 
-  fc_assert_msg((tkind == ATK_CITY && target->city != NULL)
-                || (tkind == ATK_TILE && target->tile != NULL)
-                || (tkind == ATK_EXTRAS && target->tile != NULL)
-                || (tkind == ATK_UNIT && target->unit != NULL)
+  fc_assert_msg((tkind == ATK_CITY && target->city != nullptr)
+                || (tkind == ATK_TILE && ttile != nullptr)
+                || (tkind == ATK_EXTRAS && ttile != nullptr)
+                || (tkind == ATK_UNIT && target->unit != nullptr)
                 /* At this level each individual unit is tested. */
-                || (tkind == ATK_STACK && target->unit != NULL)
+                || (tkind == ATK_STACK && target->unit != nullptr)
                 || (tkind == ATK_SELF),
                 "Missing target!");
 
-  /* Info leak: The player knows where their unit is. */
-  if (tkind != ATK_SELF
+  /* Info leak: The player knows where their unit/city is. */
+  if (nullptr != atile && nullptr != ttile
       && !action_distance_accepted(paction,
-                                   real_map_distance(actor->tile,
-                                                     target->tile))) {
+                                   real_map_distance(atile, ttile))) {
     /* The distance between the actor and the target isn't inside the
      * action's accepted range. */
     return TRI_NO;
@@ -2885,7 +2887,7 @@ is_action_possible(const struct civ_map *nmap,
   }
 
   if (action_is_blocked_by(nmap, paction, actor->unit,
-                           target->tile, target->city, target->unit)) {
+                           ttile, target->city, target->unit)) {
     /* Allows an action to block an other action. If a blocking action is
      * legal the actions it blocks becomes illegal. */
     return TRI_NO;
@@ -2904,7 +2906,7 @@ is_action_possible(const struct civ_map *nmap,
       || paction->result == ACTRES_WIPE_UNITS
       || paction->result == ACTRES_COLLECT_RANSOM) {
     /* Reason: Keep the old rules. */
-    if (!can_unit_attack_tile(actor->unit, paction, target->tile)) {
+    if (!can_unit_attack_tile(actor->unit, paction, ttile)) {
       return TRI_NO;
     }
   }
@@ -2921,35 +2923,34 @@ is_action_possible(const struct civ_map *nmap,
   }
 
   if (paction->result == ACTRES_NUKE_UNITS) {
-    if (unit_attack_units_at_tile_result(actor->unit, paction,
-                                         target->tile)
+    if (unit_attack_units_at_tile_result(actor->unit, paction, ttile)
         != ATT_OK) {
       /* Unreachable. */
       return TRI_NO;
     }
   } else if (paction->result == ACTRES_PARADROP
              || paction->result == ACTRES_PARADROP_CONQUER) {
-    if (can_player_see_tile(actor->player, target->tile)) {
+    if (can_player_see_tile(actor->player, ttile)) {
       /* Check for seen stuff that may kill the actor unit. */
 
       /* Reason: Keep the old rules. Be merciful. */
       /* Info leak: The player sees the target tile. */
-      if (!can_unit_exist_at_tile(nmap, actor->unit, target->tile)
+      if (!can_unit_exist_at_tile(nmap, actor->unit, ttile)
           && (!BV_ISSET(paction->sub_results, ACT_SUB_RES_MAY_EMBARK)
-              || !unit_could_load_at(actor->unit, target->tile))) {
+              || !unit_could_load_at(actor->unit, ttile))) {
         return TRI_NO;
       }
 
       /* Reason: Keep the old rules. Be merciful. */
       /* Info leak: The player sees the target tile. */
-      if (is_non_attack_city_tile(target->tile, actor->player)) {
+      if (is_non_attack_city_tile(ttile, actor->player)) {
         return TRI_NO;
       }
 
       /* Reason: Be merciful. */
       /* Info leak: The player sees all units checked. Invisible units are
        * ignored. */
-      unit_list_iterate(target->tile->units, pother) {
+      unit_list_iterate(ttile->units, pother) {
         if (can_player_see_unit(actor->player, pother)
             && !pplayers_allied(actor->player, unit_owner(pother))) {
           return TRI_NO;
@@ -2964,8 +2965,8 @@ is_action_possible(const struct civ_map *nmap,
 /**********************************************************************//**
   Return TRUE iff the action enabler is active
 
-  actor may be NULL. This is equivalent to passing an empty context.
-  target may be NULL. This is equivalent to passing an empty context.
+  actor may be nullptr. This is equivalent to passing an empty context.
+  target may be nullptr. This is equivalent to passing an empty context.
 **************************************************************************/
 static bool is_enabler_active(const struct action_enabler *enabler,
                               const struct req_context *actor,
@@ -2981,7 +2982,7 @@ static bool is_enabler_active(const struct action_enabler *enabler,
   Note that the action may disable it self because of hard requirements
   even if an action enabler returns TRUE.
 
-  Passing NULL for actor or target is equivalent to passing an empty
+  Passing nullptr for actor or target is equivalent to passing an empty
   context. This may or may not be legal depending on the action.
 **************************************************************************/
 static bool is_action_enabled(const struct civ_map *nmap,
@@ -3006,6 +3007,17 @@ static bool is_action_enabled(const struct civ_map *nmap,
     return FALSE;
   }
 
+  return action_enablers_allow(wanted_action, actor, target);
+}
+
+/**********************************************************************//**
+  Returns whether action enablers would allow action,
+  assuming hard requirements do.
+**************************************************************************/
+bool action_enablers_allow(const action_id wanted_action,
+                           const struct req_context *actor,
+                           const struct req_context *target)
+{
   action_enabler_list_iterate(action_enablers_for_action(wanted_action),
                               enabler) {
     if (is_enabler_active(enabler, actor, target)) {
@@ -3033,7 +3045,7 @@ is_action_enabled_unit_on_city_full(const struct civ_map *nmap,
   const struct impr_type *target_building;
   const struct unit_type *target_utype;
 
-  if (actor_unit == NULL || target_city == NULL) {
+  if (actor_unit == nullptr || target_city == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return FALSE;
   }
@@ -3078,7 +3090,7 @@ is_action_enabled_unit_on_city_full(const struct civ_map *nmap,
                              .tile = city_tile(target_city),
                              .unittype = target_utype,
                            },
-                           NULL,
+                           nullptr,
                            actor_home);
 }
 
@@ -3113,7 +3125,7 @@ is_action_enabled_unit_on_unit_full(const struct civ_map *nmap,
                                     const struct tile *actor_tile,
                                     const struct unit *target_unit)
 {
-  if (actor_unit == NULL || target_unit == NULL) {
+  if (actor_unit == nullptr || target_unit == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return FALSE;
   }
@@ -3155,7 +3167,7 @@ is_action_enabled_unit_on_unit_full(const struct civ_map *nmap,
                              .unit = target_unit,
                              .unittype = unit_type_get(target_unit),
                            },
-                           NULL,
+                           nullptr,
                            actor_home);
 }
 
@@ -3192,7 +3204,7 @@ is_action_enabled_unit_on_stack_full(const struct civ_map *nmap,
 {
   const struct req_context *actor_ctxt;
 
-  if (actor_unit == NULL || target_tile == NULL
+  if (actor_unit == nullptr || target_tile == nullptr
       || unit_list_size(target_tile->units) == 0) {
     /* Can't do an action when actor or target are missing. */
     return FALSE;
@@ -3237,7 +3249,7 @@ is_action_enabled_unit_on_stack_full(const struct civ_map *nmap,
                              .unit = target_unit,
                              .unittype = unit_type_get(target_unit),
                            },
-                           NULL, actor_home)) {
+                           nullptr, actor_home)) {
       /* One unit makes it impossible for all units. */
       return FALSE;
     }
@@ -3279,7 +3291,7 @@ is_action_enabled_unit_on_tile_full(const struct civ_map *nmap,
                                     const struct tile *target_tile,
                                     const struct extra_type *target_extra)
 {
-  if (actor_unit == NULL || target_tile == NULL) {
+  if (actor_unit == nullptr || target_tile == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return FALSE;
   }
@@ -3356,7 +3368,7 @@ is_action_enabled_unit_on_extras_full(const struct civ_map *nmap,
                                       const struct tile *target_tile,
                                       const struct extra_type *target_extra)
 {
-  if (actor_unit == NULL || target_tile == NULL) {
+  if (actor_unit == nullptr || target_tile == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return FALSE;
   }
@@ -3432,7 +3444,7 @@ is_action_enabled_unit_on_self_full(const struct civ_map *nmap,
                                     const struct city *actor_home,
                                     const struct tile *actor_tile)
 {
-  if (actor_unit == NULL) {
+  if (actor_unit == nullptr) {
     /* Can't do an action when the actor is missing. */
     return FALSE;
   }
@@ -3467,7 +3479,7 @@ is_action_enabled_unit_on_self_full(const struct civ_map *nmap,
                              .unit = actor_unit,
                              .unittype = unit_type_get(actor_unit),
                            },
-                           NULL, NULL,
+                           nullptr, nullptr,
                            actor_home);
 }
 
@@ -3487,17 +3499,231 @@ bool is_action_enabled_unit_on_self(const struct civ_map *nmap,
                                              unit_tile(actor_unit));
 }
 
+#define ASSERT_PLAYER_ACTION(_atk)                                              \
+    fc_assert_ret_val_msg(AAK_PLAYER == action_id_get_actor_kind(wanted_action),\
+                          FALSE, "Action %s is performed by %s not %s",         \
+                          action_id_rule_name(wanted_action),                   \
+                          action_actor_kind_name(                               \
+                            action_id_get_actor_kind(wanted_action)),           \
+                          action_actor_kind_name(AAK_PLAYER));                  \
+    fc_assert_ret_val_msg(_atk                                                  \
+                          == action_id_get_target_kind(wanted_action),          \
+                          FALSE, "Action %s is against %s not %s",              \
+                          action_id_rule_name(wanted_action),                   \
+                          action_target_kind_name(                              \
+                            action_id_get_target_kind(wanted_action)),          \
+                          action_target_kind_name(_atk));
+
 /**********************************************************************//**
-  Returns TRUE if actor_plr can do wanted_action as far as
+  Returns TRUE if actor_plr can do wanted_action to themself as far as
   action enablers are concerned.
 **************************************************************************/
-bool is_action_enabled_player(const struct civ_map *nmap,
-                              const action_id wanted_action,
-                              const struct player *actor_plr)
+bool is_action_enabled_player_on_self(const struct civ_map *nmap,
+                                      const action_id wanted_action,
+                                      const struct player *actor_plr)
 {
+  if (actor_plr == nullptr) {
+    /* Can't do an action when the actor is missing. */
+    return FALSE;
+  }
+
+  ASSERT_PLAYER_ACTION(ATK_SELF);
+
   return is_action_enabled(nmap, wanted_action,
                            &(const struct req_context) {
                              .player = actor_plr,
+                           },
+                           nullptr, nullptr, nullptr);
+}
+
+/**********************************************************************//**
+  Returns TRUE if actor_plr can do wanted_action to target_city as far as
+  action enablers are concerned.
+**************************************************************************/
+bool is_action_enabled_player_on_city(const struct civ_map *nmap,
+                                      const action_id wanted_action,
+                                      const struct player *actor_plr,
+                                      const struct city *target_city)
+{
+  const struct impr_type *target_building;
+  const struct unit_type *target_utype;
+
+  if (actor_plr == nullptr || target_city == nullptr) {
+    /* Can't do an action when the actor or the target is missing. */
+    return FALSE;
+  }
+
+  ASSERT_PLAYER_ACTION(ATK_CITY);
+
+  target_building = tgt_city_local_building(target_city);
+  target_utype = tgt_city_local_utype(target_city);
+
+  return is_action_enabled(nmap, wanted_action,
+                           &(const struct req_context) {
+                             .player = actor_plr,
+                           },
+                           &(const struct req_context) {
+                             .player = city_owner(target_city),
+                             .city = target_city,
+                             .building = target_building,
+                             .tile = city_tile(target_city),
+                             .unittype = target_utype,
+                           }, nullptr, nullptr);
+}
+
+/**********************************************************************//**
+  Returns TRUE if actor_plr can do wanted_action to the extras at
+  target_tile as far as action enablers are concerned.
+
+  See note in is_action_enabled() for why the action may still be disabled.
+**************************************************************************/
+bool
+is_action_enabled_player_on_extras(const struct civ_map *nmap,
+                                   const action_id wanted_action,
+                                   const struct player *actor_plr,
+                                   const struct tile *target_tile,
+                                   const struct extra_type *target_extra)
+{
+  if (actor_plr == nullptr || target_tile == nullptr) {
+    /* Can't do an action when actor or target are missing. */
+    return FALSE;
+  }
+
+  ASSERT_PLAYER_ACTION(ATK_EXTRAS);
+
+  return is_action_enabled(nmap, wanted_action,
+                           &(const struct req_context) {
+                             .player = actor_plr,
+                           },
+                           &(const struct req_context) {
+                             .player = target_tile->extras_owner,
+                             .city = tile_city(target_tile),
+                             .tile = target_tile,
+                           },
+                           target_extra, nullptr);
+}
+
+/**********************************************************************//**
+  Returns TRUE if actor_plr can do wanted_action to all units at
+  target_tile as far as action enablers are concerned.
+
+  See note in is_action_enabled() for why the action may still be disabled.
+**************************************************************************/
+bool is_action_enabled_player_on_stack(const struct civ_map *nmap,
+                                       const action_id wanted_action,
+                                       const struct player *actor_plr,
+                                       const struct tile *target_tile,
+                                       const struct extra_type *target_extra)
+{
+  const struct req_context actor_ctxt = {
+    .player = actor_plr,
+  };
+  const struct city *tcity;
+
+  if (actor_plr == nullptr  || target_tile == nullptr
+      || unit_list_size(target_tile->units) == 0) {
+    /* Can't do an action when actor or target are missing. */
+    return FALSE;
+  }
+
+  ASSERT_PLAYER_ACTION(ATK_STACK);
+
+  tcity = tile_city(target_tile);
+  unit_list_iterate(target_tile->units, target_unit) {
+    if (!is_action_enabled(nmap, wanted_action, &actor_ctxt,
+                           &(const struct req_context) {
+                             .player = unit_owner(target_unit),
+                             .city = tcity,
+                             .tile = target_tile,
+                             .unit = target_unit,
+                             .unittype = unit_type_get(target_unit),
+                           },
+                           nullptr, nullptr)) {
+      /* One unit makes it impossible for all units. */
+      return FALSE;
+    }
+  } unit_list_iterate_end;
+
+  /* Not impossible for any of the units at the tile. */
+  return TRUE;
+}
+
+/**********************************************************************//**
+  Returns TRUE if actor_plr can do wanted_action to target_tile as far
+  as action enablers are concerned.
+
+  See note in is_action_enabled() for why the action may still be disabled.
+**************************************************************************/
+bool is_action_enabled_player_on_tile(const struct civ_map *nmap,
+                                      const action_id wanted_action,
+                                      const struct player *actor_plr,
+                                      const struct tile *target_tile,
+                                      const struct extra_type *target_extra)
+{
+  if (actor_plr == nullptr || target_tile == nullptr) {
+    /* Can't do an action when actor or target are missing. */
+    return FALSE;
+  }
+
+  ASSERT_PLAYER_ACTION(ATK_TILE);
+
+  return is_action_enabled(nmap, wanted_action,
+                           &(const struct req_context) {
+                             .player = actor_plr,
+                           },
+                           &(const struct req_context) {
+                             .player = tile_owner(target_tile),
+                             .city = tile_city(target_tile),
+                             .tile = target_tile,
+                           },
+                           target_extra, nullptr);
+}
+
+/**********************************************************************//**
+  Returns TRUE if actor_plr can do wanted_action to target_unit as far as
+  action enablers are concerned.
+
+  See note in is_action_enabled() for why the action may still be disabled.
+**************************************************************************/
+bool is_action_enabled_player_on_unit(const struct civ_map *nmap,
+                                      const action_id wanted_action,
+                                      const struct player *actor_plr,
+                                      const struct unit *target_unit)
+{
+  if (actor_plr == nullptr || target_unit == nullptr) {
+    /* Can't do an action when actor or target are missing. */
+    return FALSE;
+  }
+
+  ASSERT_PLAYER_ACTION(ATK_UNIT);
+
+  return is_action_enabled(nmap, wanted_action,
+                           &(const struct req_context) {
+                             .player = actor_plr,
+                           },
+                           &(const struct req_context) {
+                             .player = unit_owner(target_unit),
+                             .city = tile_city(unit_tile(target_unit)),
+                             .tile = unit_tile(target_unit),
+                             .unit = target_unit,
+                             .unittype = unit_type_get(target_unit),
+                           },
+                           nullptr, nullptr);
+}
+
+/**********************************************************************//**
+  Returns TRUE if actor_city can do wanted_action as far as
+  action enablers are concerned.
+**************************************************************************/
+bool is_action_enabled_city(const struct civ_map *nmap,
+                            const action_id wanted_action,
+                            const struct city *actor_city)
+{
+  return is_action_enabled(nmap, wanted_action,
+                           &(const struct req_context) {
+                             .player = city_owner(actor_city),
+                             .city = actor_city,
+                             .tile = city_tile(actor_city)
                            },
                            nullptr, nullptr, nullptr);
 }
@@ -3518,7 +3744,7 @@ bool is_action_enabled_player(const struct civ_map *nmap,
 
   If meta knowledge is missing TRI_MAYBE will be returned.
 
-  target may be NULL. This is equivalent to passing an empty context.
+  target may be nullptr. This is equivalent to passing an empty context.
 **************************************************************************/
 static enum fc_tristate
 action_enabled_local(const action_id wanted_action,
@@ -3528,12 +3754,12 @@ action_enabled_local(const action_id wanted_action,
   enum fc_tristate current;
   enum fc_tristate result;
 
-  if (actor == NULL || actor->player == NULL) {
+  if (actor == nullptr || actor->player == nullptr) {
     /* Need actor->player for point of view */
     return TRI_MAYBE;
   }
 
-  if (target == NULL) {
+  if (target == nullptr) {
     target = req_context_empty();
   }
 
@@ -3565,7 +3791,7 @@ action_enabled_local(const action_id wanted_action,
 
   If meta knowledge is missing TRI_MAYBE will be returned.
 
-  context and other_context may be NULL. This is equivalent to passing
+  context and other_context may be nullptr. This is equivalent to passing
   empty contexts.
 **************************************************************************/
 static bool is_effect_val_known(enum effect_type effect_type,
@@ -3673,15 +3899,15 @@ static struct act_prob ap_dipl_battle_win(const struct unit *pattacker,
     };
     if (!is_effect_val_known(EFT_SPY_RESISTANT, unit_owner(pattacker),
                              &defender_ctxt,
-                             NULL)) {
+                             nullptr)) {
       return ACTPROB_NOT_KNOWN;
     }
 
     /* Reduce the chance of an attack by EFT_SPY_RESISTANT percent. */
     chance -= chance * get_target_bonus_effects(
-                         NULL,
+                         nullptr,
                          &defender_ctxt,
-                         NULL,
+                         nullptr,
                          EFT_SPY_RESISTANT
                        ) / 100;
   }
@@ -3838,7 +4064,7 @@ action_prob_battle_then_dice_roll(const struct player *act_player,
   player has and is willing to spend the money. This is so the player can
   figure out what their odds are before deciding to get the extra money.
 
-  Passing NULL for actor or target is equivalent to passing an empty
+  Passing nullptr for actor or target is equivalent to passing an empty
   context. This may or may not be legal depending on the action.
 **************************************************************************/
 static struct act_prob
@@ -3853,10 +4079,10 @@ action_prob(const struct civ_map *nmap,
   struct act_prob chance;
   const struct action *paction = action_by_number(wanted_action);
 
-  if (actor == NULL) {
+  if (actor == nullptr) {
     actor = req_context_empty();
   }
-  if (target == NULL) {
+  if (target == nullptr) {
     target = req_context_empty();
   }
 
@@ -3908,7 +4134,7 @@ action_prob(const struct civ_map *nmap,
     break;
   case ACTRES_SPY_ATTACK:
     /* All uncertainty comes from potential diplomatic battles. */
-    chance = ap_diplomat_battle(actor->unit, NULL, target->tile,
+    chance = ap_diplomat_battle(actor->unit, nullptr, target->tile,
                                 paction);
     break;
   case ACTRES_SPY_SABOTAGE_CITY:
@@ -4175,7 +4401,7 @@ action_prob_vs_city_full(const struct civ_map *nmap,
   const struct unit_type *target_utype;
   const struct action *act = action_by_number(act_id);
 
-  if (actor_unit == NULL || target_city == NULL) {
+  if (actor_unit == nullptr || target_city == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4215,7 +4441,7 @@ action_prob_vs_city_full(const struct civ_map *nmap,
   /* Doesn't leak information since it must be 100% certain from the
    * player's perspective that the blocking action is legal. */
   if (action_is_blocked_by(nmap, act, actor_unit,
-                           city_tile(target_city), target_city, NULL)) {
+                           city_tile(target_city), target_city, nullptr)) {
     /* Don't offer to perform an action known to be blocked. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4244,7 +4470,7 @@ action_prob_vs_city_full(const struct civ_map *nmap,
                        .building = target_building,
                        .tile = city_tile(target_city),
                        .unittype = target_utype,
-                     }, NULL);
+                     }, nullptr);
 }
 
 /**********************************************************************//**
@@ -4274,7 +4500,7 @@ action_prob_vs_unit_full(const struct civ_map *nmap,
                          const action_id act_id,
                          const struct unit *target_unit)
 {
-  if (actor_unit == NULL || target_unit == NULL) {
+  if (actor_unit == nullptr || target_unit == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4327,7 +4553,7 @@ action_prob_vs_unit_full(const struct civ_map *nmap,
                        .unit = target_unit,
                        .unittype = unit_type_get(target_unit),
                      },
-                     NULL);
+                     nullptr);
 }
 
 /**********************************************************************//**
@@ -4362,7 +4588,7 @@ action_prob_vs_stack_full(const struct civ_map *nmap,
   const struct req_context *actor_ctxt;
   const struct action *act = action_by_number(act_id);
 
-  if (actor_unit == NULL || target_tile == NULL) {
+  if (actor_unit == nullptr || target_tile == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4402,7 +4628,7 @@ action_prob_vs_stack_full(const struct civ_map *nmap,
   /* Doesn't leak information since the actor player can see the target
    * tile. */
   if (tile_is_seen(target_tile, unit_owner(actor_unit))
-      && tile_city(target_tile) != NULL
+      && tile_city(target_tile) != nullptr
       && !utype_can_do_act_if_tgt_citytile(unit_type_get(actor_unit),
                                            act_id,
                                            CITYT_CENTER, TRUE)) {
@@ -4440,7 +4666,7 @@ action_prob_vs_stack_full(const struct civ_map *nmap,
   if ((action_id_has_result_safe(act_id, ACTRES_ATTACK)
        || action_id_has_result_safe(act_id, ACTRES_WIPE_UNITS)
        || action_id_has_result_safe(act_id, ACTRES_COLLECT_RANSOM))
-      && tile_city(target_tile) != NULL
+      && tile_city(target_tile) != nullptr
       && !pplayers_at_war(city_owner(tile_city(target_tile)),
                           unit_owner(actor_unit))) {
     /* Hard coded rule: can't "Bombard", "Suicide Attack", or "Attack"
@@ -4492,7 +4718,7 @@ action_prob_vs_stack_full(const struct civ_map *nmap,
                               .unit = target_unit,
                               .unittype = unit_type_get(target_unit),
                             },
-                            NULL);
+                            nullptr);
 
     if (!action_prob_possible(prob_unit)) {
       /* One unit makes it impossible for all units. */
@@ -4551,7 +4777,7 @@ action_prob_vs_tile_full(const struct civ_map *nmap,
                          const struct tile *target_tile,
                          const struct extra_type *target_extra)
 {
-  if (actor_unit == NULL || target_tile == NULL) {
+  if (actor_unit == nullptr || target_tile == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4634,7 +4860,7 @@ action_prob_vs_extras_full(const struct civ_map *nmap,
                            const struct tile *target_tile,
                            const struct extra_type *target_extra)
 {
-  if (actor_unit == NULL || target_tile == NULL) {
+  if (actor_unit == nullptr || target_tile == nullptr) {
     /* Can't do an action when actor or target are missing. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4715,7 +4941,7 @@ action_prob_self_full(const struct civ_map *nmap,
                       const struct tile *actor_tile,
                       const action_id act_id)
 {
-  if (actor_unit == NULL) {
+  if (actor_unit == nullptr) {
     /* Can't do the action when the actor is missing. */
     return ACTPROB_IMPOSSIBLE;
   }
@@ -4754,8 +4980,8 @@ action_prob_self_full(const struct civ_map *nmap,
                        .unittype = unit_type_get(actor_unit),
                      },
                      actor_home,
-                     NULL,
-                     NULL);
+                     nullptr,
+                     nullptr);
 }
 
 /**********************************************************************//**
@@ -5408,7 +5634,7 @@ int action_dice_roll_odds(const struct player *act_player,
    * increase the odds. */
   odds = odds
     + ((odds
-        * get_target_bonus_effects(NULL,
+        * get_target_bonus_effects(nullptr,
                                    &(const struct req_context) {
                                      .player = act_player,
                                      .city = tgt_city,
@@ -5422,7 +5648,7 @@ int action_dice_roll_odds(const struct player *act_player,
                                    EFT_ACTION_ODDS_PCT))
        / 100)
     - ((odds
-        * get_target_bonus_effects(NULL,
+        * get_target_bonus_effects(nullptr,
                                    &(const struct req_context) {
                                      .player = tgt_player,
                                      .city = tgt_city,
@@ -5465,7 +5691,7 @@ bool action_immune_government(struct government *gov, action_id act)
 /**********************************************************************//**
   Returns TRUE if the wanted action can be done to the target.
 
-  target may be NULL. This is equivalent to passing an empty context.
+  target may be nullptr. This is equivalent to passing an empty context.
 **************************************************************************/
 static bool is_target_possible(const action_id wanted_action,
                                const struct player *actor_player,
@@ -5545,7 +5771,7 @@ bool action_maybe_possible_actor_unit(const struct civ_map *nmap,
   action_enabler_list_iterate(action_enablers_for_action(act_id),
                               enabler) {
     const enum fc_tristate current
-        = mke_eval_reqs(actor_player, &actor_ctxt, NULL,
+        = mke_eval_reqs(actor_player, &actor_ctxt, nullptr,
                         &enabler->actor_reqs,
                         /* Needed since no player to evaluate DiplRel
                          * requirements against. */
@@ -5596,9 +5822,9 @@ bool action_enabler_utype_possible_actor(const struct action_enabler *ae,
   struct universal actor_univ = { .kind = VUT_UTYPE,
                                   .value.utype = act_utype };
 
-  fc_assert_ret_val(paction != NULL, FALSE);
+  fc_assert_ret_val(paction != nullptr, FALSE);
   fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
-  fc_assert_ret_val(act_utype != NULL, FALSE);
+  fc_assert_ret_val(act_utype != nullptr, FALSE);
 
   return (action_actor_utype_hard_reqs_ok(paction, act_utype)
           && !req_vec_is_impossible_to_fulfill(&ae->actor_reqs)
@@ -5631,6 +5857,10 @@ bool action_enabler_possible_actor(const struct action_enabler *ae)
 
     /* No actor detected. */
     return FALSE;
+  case AAK_CITY:
+  case AAK_PLAYER:
+    /* Currently can't detect */
+    return TRUE;
   case AAK_COUNT:
     fc_assert(action_get_actor_kind(paction) != AAK_COUNT);
     break;
@@ -5657,6 +5887,10 @@ static bool action_has_possible_actor_hard_reqs(struct action *paction)
       }
     } unit_type_iterate_end;
     break;
+  case AAK_CITY:
+  case AAK_PLAYER:
+    /* No ruleset hard reqs atm */
+    return TRUE;
   case AAK_COUNT:
     fc_assert(action_get_actor_kind(paction) != AAK_COUNT);
     break;
@@ -5721,8 +5955,8 @@ bool action_id_is_internal(action_id act)
 **************************************************************************/
 struct action_auto_perf *action_auto_perf_slot_number(const int num)
 {
-  fc_assert_ret_val(num >= 0, NULL);
-  fc_assert_ret_val(num < MAX_NUM_ACTION_AUTO_PERFORMERS, NULL);
+  fc_assert_ret_val(num >= 0, nullptr);
+  fc_assert_ret_val(num < MAX_NUM_ACTION_AUTO_PERFORMERS, nullptr);
 
   return &auto_perfs[num];
 }
@@ -5749,10 +5983,10 @@ bool action_univs_not_blocking(const struct action *paction,
 {
   action_enabler_list_iterate(action_enablers_for_action(paction->id),
                               enab) {
-    if ((actor_uni == NULL
+    if ((actor_uni == nullptr
          || universal_fulfills_requirements(FALSE, &(enab->actor_reqs),
                                             actor_uni))
-        && (target_uni == NULL
+        && (target_uni == nullptr
             || universal_fulfills_requirements(FALSE, &(enab->target_reqs),
                                                target_uni))) {
       return TRUE;
@@ -5797,306 +6031,6 @@ void action_array_add_all_by_result(action_id *act_array,
       act_array[(*position)++] = paction->id;
     }
   } action_iterate_end;
-}
-
-/**********************************************************************//**
-  Return ui_name ruleset variable name for the action.
-
-  TODO: make actions generic and put ui_name in a field of the action.
-**************************************************************************/
-const char *action_ui_name_ruleset_var_name(int act)
-{
-  switch ((enum gen_action)act) {
-  case ACTION_SPY_POISON:
-    return "ui_name_poison_city";
-  case ACTION_SPY_POISON_ESC:
-    return "ui_name_poison_city_escape";
-  case ACTION_SPY_SABOTAGE_UNIT:
-    return "ui_name_sabotage_unit";
-  case ACTION_SPY_SABOTAGE_UNIT_ESC:
-    return "ui_name_sabotage_unit_escape";
-  case ACTION_SPY_BRIBE_UNIT:
-    return "ui_name_bribe_unit";
-  case ACTION_SPY_BRIBE_STACK:
-    return "ui_name_bribe_stack";
-  case ACTION_SPY_SABOTAGE_CITY:
-    return "ui_name_sabotage_city";
-  case ACTION_SPY_SABOTAGE_CITY_ESC:
-    return "ui_name_sabotage_city_escape";
-  case ACTION_SPY_TARGETED_SABOTAGE_CITY:
-    return "ui_name_targeted_sabotage_city";
-  case ACTION_SPY_SABOTAGE_CITY_PRODUCTION:
-    return "ui_name_sabotage_city_production";
-  case ACTION_SPY_TARGETED_SABOTAGE_CITY_ESC:
-    return "ui_name_targeted_sabotage_city_escape";
-  case ACTION_SPY_SABOTAGE_CITY_PRODUCTION_ESC:
-    return "ui_name_sabotage_city_production_escape";
-  case ACTION_SPY_INCITE_CITY:
-    return "ui_name_incite_city";
-  case ACTION_SPY_INCITE_CITY_ESC:
-    return "ui_name_incite_city_escape";
-  case ACTION_ESTABLISH_EMBASSY:
-    return "ui_name_establish_embassy";
-  case ACTION_ESTABLISH_EMBASSY_STAY:
-    return "ui_name_establish_embassy_stay";
-  case ACTION_SPY_STEAL_TECH:
-    return "ui_name_steal_tech";
-  case ACTION_SPY_STEAL_TECH_ESC:
-    return "ui_name_steal_tech_escape";
-  case ACTION_SPY_TARGETED_STEAL_TECH:
-    return "ui_name_targeted_steal_tech";
-  case ACTION_SPY_TARGETED_STEAL_TECH_ESC:
-    return "ui_name_targeted_steal_tech_escape";
-  case ACTION_SPY_INVESTIGATE_CITY:
-    return "ui_name_investigate_city";
-  case ACTION_INV_CITY_SPEND:
-    return "ui_name_investigate_city_spend_unit";
-  case ACTION_SPY_STEAL_GOLD:
-    return "ui_name_steal_gold";
-  case ACTION_SPY_STEAL_GOLD_ESC:
-    return "ui_name_steal_gold_escape";
-  case ACTION_SPY_SPREAD_PLAGUE:
-    return "ui_name_spread_plague";
-  case ACTION_STEAL_MAPS:
-    return "ui_name_steal_maps";
-  case ACTION_STEAL_MAPS_ESC:
-    return "ui_name_steal_maps_escape";
-  case ACTION_TRADE_ROUTE:
-    return "ui_name_establish_trade_route";
-  case ACTION_MARKETPLACE:
-    return "ui_name_enter_marketplace";
-  case ACTION_HELP_WONDER:
-    return "ui_name_help_wonder";
-  case ACTION_CAPTURE_UNITS:
-    return "ui_name_capture_units";
-  case ACTION_EXPEL_UNIT:
-    return "ui_name_expel_unit";
-  case ACTION_FOUND_CITY:
-    return "ui_name_found_city";
-  case ACTION_JOIN_CITY:
-    return "ui_name_join_city";
-  case ACTION_BOMBARD:
-    return "ui_name_bombard";
-  case ACTION_BOMBARD2:
-    return "ui_name_bombard_2";
-  case ACTION_BOMBARD3:
-    return "ui_name_bombard_3";
-  case ACTION_BOMBARD4:
-    return "ui_name_bombard_4";
-  case ACTION_BOMBARD_LETHAL:
-    return "ui_name_bombard_lethal";
-  case ACTION_BOMBARD_LETHAL2:
-    return "ui_name_bombard_lethal_2";
-  case ACTION_SPY_NUKE:
-    return "ui_name_suitcase_nuke";
-  case ACTION_SPY_NUKE_ESC:
-    return "ui_name_suitcase_nuke_escape";
-  case ACTION_NUKE:
-    return "ui_name_explode_nuclear";
-  case ACTION_NUKE_CITY:
-    return "ui_name_nuke_city";
-  case ACTION_NUKE_UNITS:
-    return "ui_name_nuke_units";
-  case ACTION_DESTROY_CITY:
-    return "ui_name_destroy_city";
-  case ACTION_DISBAND_UNIT_RECOVER:
-    return "ui_name_disband_unit_recover";
-  case ACTION_DISBAND_UNIT:
-    return "ui_name_disband_unit";
-  case ACTION_HOME_CITY:
-    return "ui_name_home_city";
-  case ACTION_HOMELESS:
-    return "ui_name_homeless";
-  case ACTION_UPGRADE_UNIT:
-    return "ui_name_upgrade_unit";
-  case ACTION_PARADROP:
-    return "ui_name_paradrop_unit";
-  case ACTION_PARADROP_CONQUER:
-    return "ui_name_paradrop_unit_conquer";
-  case ACTION_PARADROP_FRIGHTEN:
-    return "ui_name_paradrop_unit_frighten";
-  case ACTION_PARADROP_FRIGHTEN_CONQUER:
-    return "ui_name_paradrop_unit_frighten_conquer";
-  case ACTION_PARADROP_ENTER:
-    return "ui_name_paradrop_unit_enter";
-  case ACTION_PARADROP_ENTER_CONQUER:
-    return "ui_name_paradrop_unit_enter_conquer";
-  case ACTION_AIRLIFT:
-    return "ui_name_airlift_unit";
-  case ACTION_ATTACK:
-    return "ui_name_attack";
-  case ACTION_ATTACK2:
-    return "ui_name_attack_2";
-  case ACTION_SUICIDE_ATTACK:
-    return "ui_name_suicide_attack";
-  case ACTION_SUICIDE_ATTACK2:
-    return "ui_name_suicide_attack_2";
-  case ACTION_WIPE_UNITS:
-    return "ui_name_wipe_units";
-  case ACTION_COLLECT_RANSOM:
-    return "ui_name_collect_ransom";
-  case ACTION_STRIKE_BUILDING:
-    return "ui_name_surgical_strike_building";
-  case ACTION_STRIKE_PRODUCTION:
-    return "ui_name_surgical_strike_production";
-  case ACTION_CONQUER_CITY_SHRINK:
-    return "ui_name_conquer_city_shrink";
-  case ACTION_CONQUER_CITY_SHRINK2:
-    return "ui_name_conquer_city_shrink2";
-  case ACTION_CONQUER_CITY_SHRINK3:
-    return "ui_name_conquer_city_shrink3";
-  case ACTION_CONQUER_CITY_SHRINK4:
-    return "ui_name_conquer_city_shrink4";
-  case ACTION_CONQUER_EXTRAS:
-    return "ui_name_conquer_extras";
-  case ACTION_CONQUER_EXTRAS2:
-    return "ui_name_conquer_extras_2";
-  case ACTION_CONQUER_EXTRAS3:
-    return "ui_name_conquer_extras_3";
-  case ACTION_CONQUER_EXTRAS4:
-    return "ui_name_conquer_extras_4";
-  case ACTION_HEAL_UNIT:
-    return "ui_name_heal_unit";
-  case ACTION_HEAL_UNIT2:
-    return "ui_name_heal_unit_2";
-  case ACTION_TRANSFORM_TERRAIN:
-    return "ui_name_transform_terrain";
-  case ACTION_TRANSFORM_TERRAIN2:
-    return "ui_name_transform_terrain_2";
-  case ACTION_CULTIVATE:
-    return "ui_name_cultivate";
-  case ACTION_CULTIVATE2:
-    return "ui_name_cultivate_2";
-  case ACTION_PLANT:
-    return "ui_name_plant";
-  case ACTION_PLANT2:
-    return "ui_name_plant_2";
-  case ACTION_PILLAGE:
-    return "ui_name_pillage";
-  case ACTION_PILLAGE2:
-    return "ui_name_pillage_2";
-  case ACTION_CLEAN:
-    return "ui_name_clean";
-  case ACTION_CLEAN2:
-    return "ui_name_clean_2";
-  case ACTION_FORTIFY:
-    return "ui_name_fortify";
-  case ACTION_FORTIFY2:
-    return "ui_name_fortify_2";
-  case ACTION_ROAD:
-    return "ui_name_build_road";
-  case ACTION_ROAD2:
-    return "ui_name_build_road_2";
-  case ACTION_CONVERT:
-    return "ui_name_convert_unit";
-  case ACTION_BASE:
-    return "ui_name_build_base";
-  case ACTION_BASE2:
-    return "ui_name_build_base_2";
-  case ACTION_MINE:
-    return "ui_name_build_mine";
-  case ACTION_MINE2:
-    return "ui_name_build_mine_2";
-  case ACTION_IRRIGATE:
-    return "ui_name_irrigate";
-  case ACTION_IRRIGATE2:
-    return "ui_name_irrigate_2";
-  case ACTION_TRANSPORT_DEBOARD:
-    return "ui_name_transport_deboard";
-  case ACTION_TRANSPORT_BOARD:
-    return "ui_name_transport_board";
-  case ACTION_TRANSPORT_BOARD2:
-    return "ui_name_transport_board_2";
-  case ACTION_TRANSPORT_BOARD3:
-    return "ui_name_transport_board_3";
-  case ACTION_TRANSPORT_EMBARK:
-    return "ui_name_transport_embark";
-  case ACTION_TRANSPORT_EMBARK2:
-    return "ui_name_transport_embark_2";
-  case ACTION_TRANSPORT_EMBARK3:
-    return "ui_name_transport_embark_3";
-  case ACTION_TRANSPORT_EMBARK4:
-    return "ui_name_transport_embark_4";
-  case ACTION_TRANSPORT_UNLOAD:
-    return "ui_name_transport_unload";
-  case ACTION_TRANSPORT_LOAD:
-    return "ui_name_transport_load";
-  case ACTION_TRANSPORT_LOAD2:
-    return "ui_name_transport_load_2";
-  case ACTION_TRANSPORT_LOAD3:
-    return "ui_name_transport_load_3";
-  case ACTION_TRANSPORT_DISEMBARK1:
-    return "ui_name_transport_disembark";
-  case ACTION_TRANSPORT_DISEMBARK2:
-    return "ui_name_transport_disembark_2";
-  case ACTION_TRANSPORT_DISEMBARK3:
-    return "ui_name_transport_disembark_3";
-  case ACTION_TRANSPORT_DISEMBARK4:
-    return "ui_name_transport_disembark_4";
-  case ACTION_HUT_ENTER:
-    return "ui_name_enter_hut";
-  case ACTION_HUT_ENTER2:
-    return "ui_name_enter_hut_2";
-  case ACTION_HUT_ENTER3:
-    return "ui_name_enter_hut_3";
-  case ACTION_HUT_ENTER4:
-    return "ui_name_enter_hut_4";
-  case ACTION_HUT_FRIGHTEN:
-    return "ui_name_frighten_hut";
-  case ACTION_HUT_FRIGHTEN2:
-    return "ui_name_frighten_hut_2";
-  case ACTION_HUT_FRIGHTEN3:
-    return "ui_name_frighten_hut_3";
-  case ACTION_HUT_FRIGHTEN4:
-    return "ui_name_frighten_hut_4";
-  case ACTION_SPY_ATTACK:
-    return "ui_name_spy_attack";
-  case ACTION_UNIT_MOVE:
-    return "ui_name_unit_move";
-  case ACTION_UNIT_MOVE2:
-    return "ui_name_unit_move_2";
-  case ACTION_UNIT_MOVE3:
-    return "ui_name_unit_move_3";
-  case ACTION_TELEPORT:
-    return "ui_name_teleport";
-  case ACTION_TELEPORT2:
-    return "ui_name_teleport_2";
-  case ACTION_TELEPORT3:
-    return "ui_name_teleport_3";
-  case ACTION_TELEPORT_CONQUER:
-    return "ui_name_teleport_conquer";
-  case ACTION_TELEPORT_FRIGHTEN:
-    return "ui_name_teleport_frighten";
-  case ACTION_TELEPORT_FRIGHTEN_CONQUER:
-    return "ui_name_teleport_frighten_conquer";
-  case ACTION_TELEPORT_ENTER:
-    return "ui_name_teleport_enter";
-  case ACTION_TELEPORT_ENTER_CONQUER:
-    return "ui_name_teleport_enter_conquer";
-  case ACTION_SPY_ESCAPE:
-    return "ui_name_escape";
-  case ACTION_USER_ACTION1:
-    return "ui_name_user_action_1";
-  case ACTION_USER_ACTION2:
-    return "ui_name_user_action_2";
-  case ACTION_USER_ACTION3:
-    return "ui_name_user_action_3";
-  case ACTION_USER_ACTION4:
-    return "ui_name_user_action_4";
-  case ACTION_GAIN_VETERANCY:
-  case ACTION_ESCAPE:
-  case ACTION_CIVIL_WAR:
-    fc_assert(!action_id_is_internal(act)); /* Fail always */
-    break;
-  case ACTION_COUNT:
-    break;
-
-  ASSERT_UNUSED_ACTION_CASES;
-  }
-
-  fc_assert(act >= 0 && act < ACTION_COUNT);
-
-  return NULL;
 }
 
 /**********************************************************************//**
@@ -6452,16 +6386,20 @@ const char *action_ui_name_default(int act)
     return N_("%sEscape%s");
   case ACTION_CIVIL_WAR:
     return N_("%sCivil War%s");
+  case ACTION_FINISH_UNIT:
+    return N_("Finish %sUnit%s");
+  case ACTION_FINISH_BUILDING:
+    return N_("Finish %sBuilding%s");
   case ACTION_COUNT:
     fc_assert(act != ACTION_COUNT);
     break;
   }
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
-  Return min range ruleset variable name for the action or NULL if min
+  Return min range ruleset variable name for the action or nullptr if min
   range can't be set in the ruleset.
 
   TODO: Make actions generic and put min_range in a field of the action.
@@ -6595,8 +6533,10 @@ const char *action_min_range_ruleset_var_name(int act)
   case ACTION_GAIN_VETERANCY:
   case ACTION_ESCAPE:
   case ACTION_CIVIL_WAR:
+  case ACTION_FINISH_UNIT:
+  case ACTION_FINISH_BUILDING:
     /* Min range is not ruleset changeable */
-    return NULL;
+    return nullptr;
   case ACTION_NUKE:
     return "explode_nuclear_min_range";
   case ACTION_NUKE_CITY:
@@ -6635,11 +6575,11 @@ const char *action_min_range_ruleset_var_name(int act)
 
   fc_assert(act >= 0 && act < ACTION_COUNT);
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
-  Return max range ruleset variable name for the action or NULL if max
+  Return max range ruleset variable name for the action or nullptr if max
   range can't be set in the ruleset.
 
   TODO: make actions generic and put max_range in a field of the action.
@@ -6764,8 +6704,10 @@ const char *action_max_range_ruleset_var_name(int act)
   case ACTION_GAIN_VETERANCY:
   case ACTION_ESCAPE:
   case ACTION_CIVIL_WAR:
+  case ACTION_FINISH_UNIT:
+  case ACTION_FINISH_BUILDING:
     /* Max range is not ruleset changeable */
-    return NULL;
+    return nullptr;
   case ACTION_HELP_WONDER:
     return "help_wonder_max_range";
   case ACTION_DISBAND_UNIT_RECOVER:
@@ -6822,11 +6764,11 @@ const char *action_max_range_ruleset_var_name(int act)
 
   fc_assert(act >= 0 && act < ACTION_COUNT);
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
-  Return target kind ruleset variable name for the action or NULL if
+  Return target kind ruleset variable name for the action or nullptr if
   target kind can't be set in the ruleset.
 
   TODO: make actions generic and put target_kind in a field of the action.
@@ -6967,8 +6909,10 @@ const char *action_target_kind_ruleset_var_name(int act)
   case ACTION_GAIN_VETERANCY:
   case ACTION_ESCAPE:
   case ACTION_CIVIL_WAR:
+  case ACTION_FINISH_UNIT:
+  case ACTION_FINISH_BUILDING:
     /* Target kind is not ruleset changeable */
-    return NULL;
+    return nullptr;
   case ACTION_NUKE:
     return "explode_nuclear_target_kind";
   case ACTION_NUKE_CITY:
@@ -6993,12 +6937,12 @@ const char *action_target_kind_ruleset_var_name(int act)
 
   fc_assert(act >= 0 && act < ACTION_COUNT);
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Return actor consuming always ruleset variable name for the action or
-  NULL if actor consuming always can't be set in the ruleset.
+  nullptr if actor consuming always can't be set in the ruleset.
 
   TODO: make actions generic and put actor consuming always in a field of
   the action.
@@ -7138,8 +7082,10 @@ const char *action_actor_consuming_always_ruleset_var_name(action_id act)
   case ACTION_GAIN_VETERANCY:
   case ACTION_ESCAPE:
   case ACTION_CIVIL_WAR:
+  case ACTION_FINISH_UNIT:
+  case ACTION_FINISH_BUILDING:
     /* Actor consuming always is not ruleset changeable */
-    return NULL;
+    return nullptr;
   case ACTION_FOUND_CITY:
     return "found_city_consuming_always";
   case ACTION_NUKE:
@@ -7166,19 +7112,19 @@ const char *action_actor_consuming_always_ruleset_var_name(action_id act)
 
   fc_assert(act >= 0 && act < ACTION_COUNT);
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Return action blocked by ruleset variable name for the action or
-  NULL if actor consuming always can't be set in the ruleset.
+  nullptr if actor consuming always can't be set in the ruleset.
 
   TODO: make actions generic and put blocked by actions in a field of
   the action.
 **************************************************************************/
 const char *action_blocked_by_ruleset_var_name(const struct action *act)
 {
-  fc_assert_ret_val(act != NULL, NULL);
+  fc_assert_ret_val(act != nullptr, nullptr);
 
   switch ((enum gen_action)action_number(act)) {
   case ACTION_MARKETPLACE:
@@ -7348,31 +7294,33 @@ const char *action_blocked_by_ruleset_var_name(const struct action *act)
   case ACTION_HUT_FRIGHTEN4:
   case ACTION_GAIN_VETERANCY:
   case ACTION_CIVIL_WAR:
+  case ACTION_FINISH_UNIT:
+  case ACTION_FINISH_BUILDING:
   case ACTION_ESCAPE:
   case ACTION_USER_ACTION1:
   case ACTION_USER_ACTION2:
   case ACTION_USER_ACTION3:
   case ACTION_USER_ACTION4:
     /* blocked_by is not ruleset changeable */
-    return NULL;
+    return nullptr;
   case ACTION_COUNT:
-    fc_assert_ret_val(action_number(act) != ACTION_COUNT, NULL);
+    fc_assert_ret_val(action_number(act) != ACTION_COUNT, nullptr);
     break;
 
   ASSERT_UNUSED_ACTION_CASES;
   }
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
   Return action post success forced action ruleset variable name for the
-  action or NULL if it can't be set in the ruleset.
+  action or nullptr if it can't be set in the ruleset.
 **************************************************************************/
 const char *
 action_post_success_forced_ruleset_var_name(const struct action *act)
 {
-  fc_assert_ret_val(act != NULL, NULL);
+  fc_assert_ret_val(act != nullptr, nullptr);
 
   if (!(action_has_result(act, ACTRES_SPY_BRIBE_UNIT)
         || action_has_result(act, ACTRES_SPY_BRIBE_STACK)
@@ -7380,7 +7328,7 @@ action_post_success_forced_ruleset_var_name(const struct action *act)
         || action_has_result(act, ACTRES_WIPE_UNITS)
         || action_has_result(act, ACTRES_COLLECT_RANSOM))) {
     /* No support in the action performer function */
-    return NULL;
+    return nullptr;
   }
 
   switch ((enum gen_action)action_number(act)) {
@@ -7527,20 +7475,22 @@ action_post_success_forced_ruleset_var_name(const struct action *act)
   case ACTION_GAIN_VETERANCY:
   case ACTION_ESCAPE:
   case ACTION_CIVIL_WAR:
+  case ACTION_FINISH_UNIT:
+  case ACTION_FINISH_BUILDING:
   case ACTION_USER_ACTION1:
   case ACTION_USER_ACTION2:
   case ACTION_USER_ACTION3:
   case ACTION_USER_ACTION4:
     /* Not ruleset changeable */
-    return NULL;
+    return nullptr;
   case ACTION_COUNT:
-    fc_assert_ret_val(action_number(act) != ACTION_COUNT, NULL);
+    fc_assert_ret_val(action_number(act) != ACTION_COUNT, nullptr);
     break;
 
   ASSERT_UNUSED_ACTION_CASES;
   }
 
-  return NULL;
+  return nullptr;
 }
 
 /**********************************************************************//**
@@ -7602,4 +7552,28 @@ struct action_list *action_list_by_activity(enum unit_activity activity)
   fc_assert(activity < ACTIVITY_LAST);
 
   return actlist_by_activity[activity];
+}
+
+/************************************************************************//**
+  Can unit do any action with the given action result to stack?
+  Returns one of the possible actions, or ACTION_NONE.
+****************************************************************************/
+enum gen_action select_actres_action_unit_on_stack(struct civ_map *nmap,
+                                                   enum action_result actres,
+                                                   struct unit *punit,
+                                                   struct tile *ptile)
+{
+  if (actres >= ACTRES_LAST) {
+    return ACTION_NONE;
+  }
+
+  action_list_iterate(action_list_by_result(actres), paction) {
+    enum gen_action act = action_number(paction);
+
+    if (is_action_enabled_unit_on_stack(nmap, act, punit, ptile)) {
+      return act;
+    }
+  } action_list_iterate_end;
+
+  return ACTION_NONE;
 }

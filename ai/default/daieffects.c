@@ -48,8 +48,8 @@
   specialists who provide at least HAPPY_COST luxury, being the number of
   luxuries needed to make one citizen content or happy.
 
-  The AI assumes that for any specialist that provides HAPPY_COST luxury, 
-  if we can get that luxury from some other source it allows the specialist 
+  The AI assumes that for any specialist that provides HAPPY_COST luxury,
+  if we can get that luxury from some other source it allows the specialist
   to become a worker.  The benefits from an extra worker are weighed against
   the losses from acquiring the two extra luxury.
 
@@ -61,11 +61,11 @@ static int get_entertainers(const struct city *pcity)
 {
   int providers = 0;
 
-  specialist_type_iterate(i) {
+  normal_specialist_type_iterate(i) {
     if (get_specialist_output(pcity, i, O_LUXURY) >= game.info.happy_cost) {
       providers += pcity->specialists[i];
     }
-  } specialist_type_iterate_end;
+  } normal_specialist_type_iterate_end;
 
   return providers;
 }
@@ -98,12 +98,12 @@ adv_want dai_content_effect_value(const struct player *pplayer,
     int factor = 2;
 
     /* Try to build wonders to offset empire size unhappiness */
-    if (city_list_size(pplayer->cities) 
+    if (city_list_size(pplayer->cities)
         > get_player_bonus(pplayer, EFT_EMPIRE_SIZE_BASE)) {
       if (get_player_bonus(pplayer, EFT_EMPIRE_SIZE_BASE) > 0) {
         int step_bonus = get_player_bonus(pplayer, EFT_EMPIRE_SIZE_STEP);
 
-        factor += city_list_size(pplayer->cities) 
+        factor += city_list_size(pplayer->cities)
           / MAX(step_bonus, 1);
       }
       factor += 2;
@@ -312,7 +312,7 @@ adv_want dai_effect_value(struct player *pplayer,
     }
     break;
   case EFT_AIRLIFT:
-    /* FIXME: We need some smart algorithm here. The below is 
+    /* FIXME: We need some smart algorithm here. The below is
      * totally braindead. */
     v += c + MIN(adv->stats.units.airliftable, 13);
     break;
@@ -399,7 +399,7 @@ adv_want dai_effect_value(struct player *pplayer,
         /* The idea being that if we have a full granary, we have an
          * automatic surplus of our granary excess in addition to anything
          * collected by city workers. */
-        extra_food += pcity->food_stock - 
+        extra_food += pcity->food_stock -
                       city_granary_size(city_size_get(pcity) - 1);
       }
 
@@ -587,7 +587,7 @@ adv_want dai_effect_value(struct player *pplayer,
   /* Currently not supported for building AI - wait for modpack users */
   case EFT_CITY_UNHAPPY_SIZE:
   case EFT_UNHAPPY_FACTOR:
-  case EFT_UPKEEP_FACTOR:
+  case EFT_UPKEEP_PCT:
   case EFT_UNIT_UPKEEP_FREE_PER_CITY:
   case EFT_CIVIL_WAR_CHANCE:
   case EFT_EMPIRE_SIZE_BASE:
@@ -827,6 +827,9 @@ bool dai_can_requirement_be_met_in_city(const struct requirement *preq,
     /* We can't meet a government requirement if we have a better one. */
     return !have_better_government(pplayer, preq->source.value.govern);
 
+  case VUT_GOVFLAG:
+    break;
+
   case VUT_IMPROVEMENT:
   case VUT_SITE:
   {
@@ -855,14 +858,19 @@ bool dai_can_requirement_be_met_in_city(const struct requirement *preq,
 
   case VUT_SPECIALIST:
     if (preq->present) {
+      if (is_super_specialist(preq->source.value.specialist)
+          && pcity->specialists[specialist_index(preq->source.value.specialist)] > 0) {
+        /* The superspecialist won't leave */
+        break;
+      }
       requirement_vector_iterate(&(preq->source.value.specialist)->reqs,
                                  sreq) {
         if (!dai_can_requirement_be_met_in_city(sreq, pplayer, pcity)) {
           return FALSE;
         }
       } requirement_vector_iterate_end;
-    } /* It is always possible to remove a specialist. */
-  break;
+    } /* Almost always there can be a specialist other than given one */
+    break;
 
   case VUT_NATIONALITY:
     /* Crude, but the right answer needs to consider civil wars. */
@@ -896,6 +904,8 @@ bool dai_can_requirement_be_met_in_city(const struct requirement *preq,
   case VUT_ROADFLAG:
   case VUT_EXTRAFLAG:
   case VUT_EXTRA:
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
     /* TODO: These could be determined by building a map of all
      *       possible futures (e.g. terrain transformations, etc.),
      *       and traversing it for all tiles in largest possible range
@@ -912,6 +922,7 @@ bool dai_can_requirement_be_met_in_city(const struct requirement *preq,
   case VUT_ACHIEVEMENT:
   case VUT_MINCULTURE:
   case VUT_MINTECHS:
+  case VUT_FUTURETECHS:
     /* No way to remove once present. */
     return preq->present;
 
@@ -958,7 +969,8 @@ bool dai_can_requirement_be_met_in_city(const struct requirement *preq,
   case VUT_DIPLREL_TILE_O:
   case VUT_DIPLREL_UNITANY:
   case VUT_DIPLREL_UNITANY_O:
-  case VUT_MAXTILEUNITS:
+  case VUT_MAXTILETOTALUNITS:
+  case VUT_MAXTILETOPUNITS:
   case VUT_STYLE:
   case VUT_UNITSTATE:
   case VUT_ACTIVITY:

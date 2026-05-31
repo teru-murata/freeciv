@@ -122,6 +122,7 @@ goto_dialog::goto_dialog(QWidget *parent): qfc_dialog(parent)
   connect(goto_city, &QAbstractButton::clicked, this, &goto_dialog::go_to_city);
   connect(airlift_city, &QAbstractButton::clicked, this, &goto_dialog::airlift_to);
 #ifdef FC_QT6X_MODE
+  // Qt-6.7
   connect(show_all, &QCheckBox::checkStateChanged,
           this, &goto_dialog::checkbox_changed);
 #else  // FC_QT6X_MODE
@@ -133,6 +134,10 @@ goto_dialog::goto_dialog(QWidget *parent): qfc_dialog(parent)
                                   const QItemSelection &)),
           SLOT(item_selected(const QItemSelection &,
                              const QItemSelection &)));
+
+  connect(goto_tab,
+          &QTableWidget::itemDoubleClicked,
+          this, &goto_dialog::dbl_click_p);
 
   setLayout(layout);
   original_tile = nullptr;
@@ -196,6 +201,9 @@ void goto_dialog::item_selected(const QItemSelection &sl,
   item = goto_tab->item(i, 0);
   city_id = item->data(Qt::UserRole).toInt();
   dest = game_city_by_number(city_id);
+  if (dest == nullptr) {
+    return;
+  }
   center_tile_mapcanvas(city_tile(dest));
   can_airlift = false;
   unit_list_iterate(get_units_in_focus(), punit) {
@@ -464,6 +472,35 @@ void goto_dialog::go_to_city()
   if (pdest) {
     unit_list_iterate(get_units_in_focus(), punit) {
       send_goto_tile(punit, pdest->tile);
+    } unit_list_iterate_end;
+  }
+}
+
+/************************************************************************//**
+  Double clicked item in cities table:
+  no modifier - airlift, if possible, otherwise goto, if possible
+  Alt modifier - airlift only, if possible
+  Ctl modifier - goto only, if possible
+****************************************************************************/
+void goto_dialog::dbl_click_p(QTableWidgetItem *item)
+{
+  struct city *pdest;
+
+  if (item == nullptr) {
+    return;
+  }
+
+  pdest = game_city_by_number(item->data(Qt::UserRole).toInt());
+  if (pdest) {
+    unit_list_iterate(get_units_in_focus(), punit) {
+      if (unit_can_airlift_to(&(wld.map), punit, pdest)
+          && !QGuiApplication::keyboardModifiers().testFlag(
+                                                    Qt::ControlModifier)) {
+        request_unit_airlift(punit, pdest);
+      } else if (!QGuiApplication::keyboardModifiers().testFlag(
+                                                        Qt::AltModifier)) {
+        send_goto_tile(punit, pdest->tile);
+      }
     } unit_list_iterate_end;
   }
 }

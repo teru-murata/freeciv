@@ -21,8 +21,8 @@ add_common_env() {
   cp $1/bin/libintl-8.dll  $2/ &&
   cp $1/bin/libiconv-2.dll $2/ &&
   cp $1/bin/libsqlite3-0.dll  $2/ &&
-  cp $1/bin/icuuc71.dll       $2/ &&
-  cp $1/bin/icudt71.dll       $2/ &&
+  cp $1/bin/icuuc76.dll       $2/ &&
+  cp $1/bin/icudt76.dll       $2/ &&
   cp $1/bin/libfreetype-6.dll $2/ &&
   cp $1/bin/libpng16-16.dll   $2/ &&
   cp $1/bin/libharfbuzz-0.dll        $2/ &&
@@ -105,6 +105,11 @@ add_qt6_env() {
   cp $1/bin/libMagickCore-7.Q16HDRI-10.dll $2/ &&
   mkdir -p $2/bin &&
   cp "${SRC_DIR}/helpers/installer-helper-qt.cmd" $2/bin/installer-helper.cmd
+}
+
+add_qt6_client_env() {
+  cp $1/bin/Qt6Svg.dll $2/ &&
+  cp $1/plugins/imageformats/qsvg.dll $2/plugins/imageformats/
 }
 
 add_sdl2_env() {
@@ -253,7 +258,7 @@ else
     exit 1
   fi
 
-  case $GUI in
+  case "${GUI}" in
     gtk3.22)
       if ! add_gtk3_env "${DLLSPATH}" "${INSTDIR}" ; then
         echo "Copying gtk3 environment failed!" >&2
@@ -287,6 +292,10 @@ else
         echo "Copying Qt6 environment failed!" >&2
         exit 1
       fi
+      if ! add_qt6_client_env "${DLLSPATH}" "${INSTDIR}" ; then
+        echo "Copying Qt6 client environment failed!" >&2
+        exit 1
+      fi
       ;;
   esac
 
@@ -306,8 +315,9 @@ else
   NSI_FILE="${NSI_DIR}/client-${SETUP}-${VERREV}-${GUI}.nsi"
 
   if test "${GUI}" = "sdl2" ; then
-    if ! "${SRC_DIR}/create-freeciv-sdl2-nsi.sh" \
-           "${INSTDIR}" "${BUILD_ROOT}/meson/output" "${VERREV}" "${SETUP}" "${UNINSTALLER}" \
+    if ! "${SRC_DIR}/create-freeciv-sdl-nsi.sh" \
+           "${INSTDIR}" "${BUILD_ROOT}/meson/output" "${VERREV}" "${SETUP}" \
+           "${GUI}" "${GUINAME}" "${UNINSTALLER}" \
              > "${NSI_FILE}"
     then
       exit 1

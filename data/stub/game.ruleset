@@ -75,24 +75,27 @@ happy_cost       = 2
 food_cost        = 2
 
 ; Parameters used to generalize the calculation of city granary size:
+;
+; granary_food_ini is a list of up to 24 integers.
+;
 ;   if city_size <= num_inis:
 ;     city_granary_size = (granary_food_ini[city_size] * foodbox / 100)
 ;   if city_size > num_inis;
 ;     city_granary_size = (granary_food_ini[num_inis] +
 ;        granary_food_inc * (city_size - num_inis)) * foodbox / 100
-granary_food_ini	= 20
-granary_food_inc	= 10
+granary_food_ini        = 20
+granary_food_inc        = 10
 
 ; City center minimum outputs
-min_city_center_food	= 1
-min_city_center_shield	= 1
-min_city_center_trade	= 0
+min_city_center_food    = 1
+min_city_center_shield  = 1
+min_city_center_trade   = 0
 
 ; Square of initial city radius
 init_city_radius_sq     = 5
 
 ; Square of initially visible radius (true distance).
-init_vis_radius_sq	= 5
+init_vis_radius_sq      = 5
 
 ; A base bribe cost, modified heavily by other factors
 base_bribe_cost  = 750
@@ -397,7 +400,7 @@ negative_label = _("BCE")
 
 ; /* <-- avoid gettext warnings
 ;
-; Disaster types:
+; Disaster types, there can be up to 10:
 ;
 ; name                    = translatable name as seen by user
 ; reqs                    = requirements for disaster to happen (see effects.ruleset
@@ -428,7 +431,7 @@ negative_label = _("BCE")
 
 ; /* <-- avoid gettext warnings
 ;
-; Achievement types:
+; Achievement types, there can be up to 40:
 ;
 ; name                    = translatable name as seen by user
 ; rule_name               = (optional) internal name for savegames, rulesets
@@ -505,7 +508,7 @@ goods_selection = "Leaving"
 
 ; /* <-- avoid gettext warnings
 ;
-; Goods types:
+; Goods types, there can be up to 25:
 ;
 ; name                    = translatable name as seen by user
 ; rule_name               = (optional) internal name for savegames, rulesets
@@ -568,7 +571,8 @@ access_unit = ""
 ; */ <-- avoid gettext warnings
 
 ; /* <-- avoid gettext warnings
-;Counter types
+;
+; Counter types, there can be up to 20:
 ;
 ;name                    = translatable name as seen by user
 ;rule_name               = (optional) internal name for savegames, rulesets
@@ -591,6 +595,7 @@ access_unit = ""
 ;                          vectors (effects, building, units, etc.)
 ;                          and when counter req of this counter
 ;                          will be fulfilled.
+;
 ; */ <-- avoid gettext warnings
 
 [playercolors]

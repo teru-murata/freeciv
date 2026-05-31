@@ -29,9 +29,11 @@
 #include "game.h"
 #include "government.h"
 #include "road.h"
+#include "specialist.h"
 #include "unit.h"
 
 /* client */
+#include "audio.h"
 #include "client_main.h"
 #include "clinet.h"
 #include "connectdlg_common.h"
@@ -39,6 +41,7 @@
 #include "mapview_common.h"
 #include "options.h"
 #include "tilespec.h"
+#include "zoom.h"
 
 /* client/gui-gtk-3.22 */
 #include "chatline.h"
@@ -73,14 +76,6 @@
 #ifndef GTK_STOCK_EDIT
 #define GTK_STOCK_EDIT NULL
 #endif
-
-/* Mac uses "command"/"meta" key for menu accelerator modifier key */
-#ifdef __APPLE__
-#define ACCL_MOD_KEY GDK_META_MASK
-#else
-#define ACCL_MOD_KEY GDK_CONTROL_MASK
-#endif
-
 
 static GtkBuilder *ui_builder = NULL;
 
@@ -125,6 +120,8 @@ static void save_mapimg_as_callback(GtkMenuItem *item, gpointer data);
 static void find_city_callback(GtkMenuItem *item, gpointer data);
 static void worklists_callback(GtkMenuItem *item, gpointer data);
 static void client_lua_script_callback(GtkMenuItem *item, gpointer data);
+static void volume_up_callback(GtkMenuItem *item, gpointer data);
+static void volume_down_callback(GtkMenuItem *item, gpointer data);
 static void leave_callback(GtkMenuItem *item, gpointer data);
 static void quit_callback(GtkMenuItem *item, gpointer data);
 static void map_view_callback(GtkMenuItem *item, gpointer data);
@@ -216,10 +213,12 @@ static void show_focus_unit_callback(GtkCheckMenuItem *item, gpointer data);
 static void show_fog_of_war_callback(GtkCheckMenuItem *item, gpointer data);
 static void full_screen_callback(GtkCheckMenuItem *item, gpointer data);
 static void recalc_borders_callback(GtkMenuItem *item, gpointer data);
-static void toggle_fog_callback(GtkMenuItem *item, gpointer data);
+static void toggle_fog_callback(GtkCheckMenuItem *item, gpointer data);
 static void scenario_properties_callback(GtkMenuItem *item, gpointer data);
 static void save_scenario_callback(GtkMenuItem *item, gpointer data);
 static void center_view_callback(GtkMenuItem *item, gpointer data);
+static void zoom_in_callback(GtkMenuItem *item, gpointer data);
+static void zoom_out_callback(GtkMenuItem *item, gpointer data);
 static void report_economy_callback(GtkMenuItem *item, gpointer data);
 static void report_research_callback(GtkMenuItem *item, gpointer data);
 static void multiplier_callback(GtkMenuItem *item, gpointer data);
@@ -308,6 +307,10 @@ static struct menu_entry_info menu_entries[] =
     G_CALLBACK(save_mapimg_callback), MGROUP_SAFE },
   { "MAPIMG_SAVE_AS", N_("Save _Map Image As..."), 0, 0,
     G_CALLBACK(save_mapimg_as_callback), MGROUP_SAFE },
+  { "VOLUME_UP", N_("Volume Up"), GDK_KEY_greater, 0,
+    G_CALLBACK(volume_up_callback), MGROUP_SAFE },
+  { "VOLUME_DOWN", N_("Volume Down"), GDK_KEY_less, 0,
+    G_CALLBACK(volume_down_callback), MGROUP_SAFE },
   { "LEAVE", N_("_Leave"), 0, 0, G_CALLBACK(leave_callback), MGROUP_SAFE },
   { "QUIT", N_("_Quit"), GDK_KEY_q, ACCL_MOD_KEY,
     G_CALLBACK(quit_callback), MGROUP_SAFE },
@@ -508,6 +511,10 @@ static struct menu_entry_info menu_entries[] =
 
   { "CENTER_VIEW", N_("_Center View"), GDK_KEY_c, 0,
     G_CALLBACK(center_view_callback), MGROUP_PLAYER },
+  { "ZOOM_IN", N_("_Zoom in"), GDK_KEY_plus, 0,
+    G_CALLBACK(zoom_in_callback), MGROUP_PLAYER },
+  { "ZOOM_OUT", N_("_Zoom out"), GDK_KEY_minus, 0,
+    G_CALLBACK(zoom_out_callback), MGROUP_PLAYER },
   { "REPORT_ECONOMY", N_("_Economy"), GDK_KEY_F5, 0,
     G_CALLBACK(report_economy_callback), MGROUP_PLAYER },
   { "REPORT_RESEARCH", N_("_Research"), GDK_KEY_F6, 0,
@@ -749,6 +756,30 @@ static void leave_callback(GtkMenuItem *item, gpointer data)
   } else {
     disconnect_from_server(TRUE);
   }
+}
+
+/************************************************************************//**
+  Item "VOLUME_UP" callback.
+****************************************************************************/
+static void volume_up_callback(GtkMenuItem *item, gpointer data)
+{
+  struct option *poption = optset_option_by_name(client_optset, "sound_effects_volume");
+
+  gui_options.sound_effects_volume += 10;
+  gui_options.sound_effects_volume = CLIP(0, gui_options.sound_effects_volume, 100);
+  option_changed(poption);
+}
+
+/************************************************************************//**
+  Item "VOLUME_DOWN" callback.
+****************************************************************************/
+static void volume_down_callback(GtkMenuItem *item, gpointer data)
+{
+  struct option *poption = optset_option_by_name(client_optset, "sound_effects_volume");
+
+  gui_options.sound_effects_volume -= 10;
+  gui_options.sound_effects_volume = CLIP(0, gui_options.sound_effects_volume, 100);
+  option_changed(poption);
 }
 
 /************************************************************************//**
@@ -1490,9 +1521,11 @@ static void recalc_borders_callback(GtkMenuItem *item, gpointer data)
 /************************************************************************//**
   Item "TOGGLE_FOG" callback.
 ****************************************************************************/
-static void toggle_fog_callback(GtkMenuItem *item, gpointer data)
+static void toggle_fog_callback(GtkCheckMenuItem *item, gpointer data)
 {
-  key_editor_toggle_fogofwar();
+  if (game.client.fog_of_war ^ gtk_check_menu_item_get_active(item)) {
+    key_editor_toggle_fogofwar();
+  }
 }
 
 /************************************************************************//**
@@ -1637,6 +1670,14 @@ static void unit_goto_and_callback(GtkMenuItem *item, gpointer data)
                                                     "end_extra");
       fc_assert_ret(pextra != NULL);
       sub_target = extra_number(pextra);
+    }
+    break;
+  case ASTK_SPECIALIST:
+    {
+      struct specialist *pspec = g_object_get_data(G_OBJECT(item),
+                                                   "end_specialist");
+      fc_assert_ret(nullptr != pspec);
+      sub_target = specialist_number(pspec);
     }
     break;
   case ASTK_NONE:
@@ -2052,6 +2093,22 @@ static void center_view_callback(GtkMenuItem *action, gpointer data)
 }
 
 /************************************************************************//**
+  Action "ZOOM_IN" callback.
+****************************************************************************/
+static void zoom_in_callback(GtkMenuItem *action, gpointer data)
+{
+  zoom_step_up();
+}
+
+/************************************************************************//**
+  Action "ZOOM_OUT" callback.
+****************************************************************************/
+static void zoom_out_callback(GtkMenuItem *action, gpointer data)
+{
+  zoom_step_down();
+}
+
+/************************************************************************//**
   Action "REPORT_UNITS" callback.
 ****************************************************************************/
 static void report_units_callback(GtkMenuItem *action, gpointer data)
@@ -2395,6 +2452,9 @@ void real_menus_update(void)
       }
     } unit_list_iterate_end;
   }
+
+  menu_entry_set_sensitive("VOLUME_UP", !audio_is_dummy_plugin());
+  menu_entry_set_sensitive("VOLUME_DOWN", !audio_is_dummy_plugin());
 
   menu_entry_group_set_sensitive(MGROUP_EDIT, editor_is_active());
   menu_entry_group_set_sensitive(MGROUP_PLAYING, can_client_issue_orders()
@@ -3118,6 +3178,14 @@ void real_menus_init(void)
               CREATE_SUB_ITEM(pextra, "end_extra",
                               extra_name_translation(pextra));
             } extra_type_iterate_end;
+            break;
+          case ASTK_SPECIALIST:
+            specialist_type_iterate(spc) {
+              struct specialist *pspec = specialist_by_number(spc);
+
+              CREATE_SUB_ITEM(pspec, "end_specialist",
+                              specialist_plural_translation(pspec));
+            } specialist_type_iterate_end;
             break;
           case ASTK_NONE:
             /* Should not be here. */

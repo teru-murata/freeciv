@@ -1299,7 +1299,7 @@ bool transfer_city(struct player *ptaker, struct city *pcity,
 
     /* Set production to something valid for pplayer, if not.
      * (previously allowed building obsolete units.) */
-    if (!can_city_build_now(nmap, pcity, &pcity->production)) {
+    if (!can_city_build_now(nmap, pcity, &pcity->production, RPT_CERTAIN)) {
       advisor_choose_build(ptaker, pcity);
     }
 
@@ -2050,7 +2050,7 @@ bool unit_conquer_city(struct unit *punit, struct city *pcity)
                   city_tile_link(pcity), player_name(pplayer));
     script_server_signal_emit("city_destroyed", pcity, cplayer, pplayer);
 
-    /* We cant't be sure of city existence after running some script */
+    /* We can't be sure of city existence after running some script */
     if (city_exist(saved_id)) {
       remove_city(pcity);
     }
@@ -2536,7 +2536,7 @@ void package_city(struct city *pcity, struct packet_city_info *packet,
                   bool dipl_invest)
 {
   int i;
-  int ppl = 0;
+  int ppl = 0; /* Counter of citizens for sanity check */
 
   fc_assert(!pcity->server.needs_arrange);
 
@@ -2563,7 +2563,9 @@ void package_city(struct city *pcity, struct packet_city_info *packet,
   packet->specialists_size = specialist_count();
   specialist_type_iterate(sp) {
     packet->specialists[sp] = pcity->specialists[sp];
-    ppl += packet->specialists[sp];
+    if (is_normal_specialist_id(sp)) {
+      ppl += packet->specialists[sp];
+    }
   } specialist_type_iterate_end;
 
   /* The nationality of the citizens. */
@@ -2696,6 +2698,9 @@ void package_city(struct city *pcity, struct packet_city_info *packet,
   packet->was_happy = pcity->was_happy;
   packet->had_famine = pcity->had_famine;
 
+  packet->anarchy = pcity->anarchy;
+  packet->rapture = pcity->rapture;
+
   packet->walls = city_citywalls_gfx(pcity);
   packet->style = pcity->style;
   packet->city_image = get_city_bonus(pcity, EFT_CITY_IMAGE);
@@ -2740,13 +2745,13 @@ void package_city(struct city *pcity, struct packet_city_info *packet,
     web_packet->granary_turns = city_turns_to_grow(pcity);
 
     improvement_iterate(pimprove) {
-      if (can_city_build_improvement_now(pcity, pimprove)) {
+      if (can_city_build_improvement_now(pcity, pimprove, RPT_CERTAIN)) {
         BV_SET(web_packet->can_build_improvement, improvement_index(pimprove));
       }
     } improvement_iterate_end;
 
     unit_type_iterate(punittype) {
-      if (can_city_build_unit_now(nmap, pcity, punittype)) {
+      if (can_city_build_unit_now(nmap, pcity, punittype, RPT_CERTAIN)) {
         BV_SET(web_packet->can_build_unit, utype_index(punittype));
       }
     } unit_type_iterate_end;

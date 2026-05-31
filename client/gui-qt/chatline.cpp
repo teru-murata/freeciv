@@ -301,6 +301,7 @@ chatwdg::chatwdg(QWidget *parent)
           this, &chatwdg::toggle_size);
   connect(remove_links, &QAbstractButton::clicked, this, &chatwdg::rm_links);
 #ifdef FC_QT6X_MODE
+  // Qt-6.7
   connect(cb, &QCheckBox::checkStateChanged, this, &chatwdg::state_changed);
 #else  // FC_QT6X_MODE
   connect(cb, &QCheckBox::stateChanged, this, &chatwdg::state_changed_depr);
@@ -622,11 +623,7 @@ QString apply_tags(QString str, const struct text_tag_list *tags,
           if (color == "#00008B") {
             color = bg_color.name();
           } else {
-#ifdef FC_QT6X_MODE
             qc = QColor::fromString(color);
-#else  // FC_QT6X_MODE
-            qc.setNamedColor(color);
-#endif // FC_QT6X_MODE
             qc = qc.lighter(200);
             color = qc.name();
           }
@@ -636,13 +633,7 @@ QString apply_tags(QString str, const struct text_tag_list *tags,
       }
       if (text_tag_color_background(ptag)) {
         color = text_tag_color_background(ptag);
-        if (
-#ifdef FC_QT6X_MODE
-            QColor::isValidColorName(color)
-#else  // FC_QT6X_MODE
-            QColor::isValidColor(color)
-#endif // FC_QT6X_MODE
-            ) {
+        if (QColor::isValidColorName(color)) {
           str_col = QString("<span style= background-color:%1;>").arg(color);
           mm.insert(stop, "</span>");
           mm.insert(start, str_col);

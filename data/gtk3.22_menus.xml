@@ -55,6 +55,15 @@
               <object class="GtkSeparatorMenuItem" />
             </child>
             <child>
+              <object class="GtkMenuItem" id="VOLUME_UP" />
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="VOLUME_DOWN" />
+            </child>
+            <child>
+              <object class="GtkSeparatorMenuItem" />
+            </child>
+            <child>
               <object class="GtkMenuItem" id="LEAVE" />
             </child>
             <child>
@@ -215,6 +224,12 @@
             </child>
             <child>
               <object class="GtkMenuItem" id="CENTER_VIEW" />
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="ZOOM_IN" />
+            </child>
+            <child>
+              <object class="GtkMenuItem" id="ZOOM_OUT" />
             </child>
           </object>
         </child>

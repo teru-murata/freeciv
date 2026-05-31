@@ -1,5 +1,5 @@
 /***********************************************************************
- Freeciv - Copyright (C) 1996 - 2004 The Freeciv Project Team 
+ Freeciv - Copyright (C) 1996 - 2004 The Freeciv Project Team
    This program is free software; you can redistribute it and/or modify
    it under the terms of the GNU General Public License as published by
    the Free Software Foundation; either version 2, or (at your option)
@@ -14,6 +14,9 @@
 #ifdef HAVE_CONFIG_H
 #include <fc_config.h>
 #endif
+
+/* utility */
+#include "rand.h" /* fc_rand() */
 
 /* common */
 #include "ai.h"
@@ -41,11 +44,15 @@
 #include "animals.h"
 
 /************************************************************************//**
-  Return suitable animal type for the terrain
+  Return a randon suitable animal type for the terrain
 ****************************************************************************/
 static const struct unit_type *animal_for_terrain(struct terrain *pterr)
 {
-  return pterr->animal;
+  if (pterr->num_animals == 0) {
+    return nullptr;
+  } else {
+    return pterr->animals[fc_rand(pterr->num_animals)];
+  }
 }
 
 /************************************************************************//**

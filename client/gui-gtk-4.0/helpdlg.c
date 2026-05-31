@@ -294,11 +294,13 @@ static void create_tech_tree(int tech, int levels, GtkTreeIter *parent)
   }
 
   if (original) {
-    /* Only add children to orginals */
-    if (advance_required(tech, AR_ONE) != A_NONE)
+    /* Only add children to originals */
+    if (advance_required(tech, AR_ONE) != A_NONE) {
       create_tech_tree(advance_required(tech, AR_ONE), levels, &l);
-    if (advance_required(tech, AR_TWO) != A_NONE)
+    }
+    if (advance_required(tech, AR_TWO) != A_NONE) {
       create_tech_tree(advance_required(tech, AR_TWO), levels, &l);
+    }
   }
 }
 
@@ -1511,8 +1513,11 @@ static void help_update_extra(const struct help_item *pitem, char *title)
         }
       }
       gtk_label_set_text(GTK_LABEL(help_elabel[5]), bonus);
+      gtk_widget_set_visible(GTK_WIDGET(help_elabel[4]), TRUE);
+      gtk_widget_set_visible(GTK_WIDGET(help_elabel[5]), TRUE);
     } else {
-      gtk_label_set_text(GTK_LABEL(help_elabel[5]), Q_("?bonus:None"));
+      gtk_widget_set_visible(GTK_WIDGET(help_elabel[4]), FALSE);
+      gtk_widget_set_visible(GTK_WIDGET(help_elabel[5]), FALSE);
     }
 
     helptext_extra(buf, sizeof(buf), client.conn.playing, pitem->text, pextra);

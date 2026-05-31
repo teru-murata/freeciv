@@ -23,6 +23,7 @@ buildings = "\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
 ; Below: The individual buildings, one per section.\n\
+; There can be up to 200.\n\
 ; (Buildings = City Improvements and Wonders)\n\
 ;\n\
 ; The actual tag used (the * in [building_*]) does not matter, except\n\
@@ -79,7 +80,7 @@ tech_classes = "\
 \n\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
-; Tech classes:\n\
+; Tech classes, there can be up to 16:\n\
 ;\n\
 ; First one is the default one.\n\
 ; If there is none, tech classes feature is disabled\n\
@@ -208,6 +209,7 @@ governments = "\
 ;                      own title.\n\
 ; ruler_female_title = The default female ruler title for the government type.\n\
 ;                      See above ruler_male_title.\n\
+; flags        = special flag strings; list of user flags defined above\n\
 ; helptext     = optional help text string; should escape all raw newlines\n\
 ;                so that xgettext parsing works\n\
 ;\n\
@@ -218,7 +220,7 @@ policies = "\
 \n\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
-; Multipliers (aka policies)\n\
+; Multipliers (aka policies), there can be up to 50:\n\
 ;\n\
 ; name                    = translatable name as seen by user\n\
 ; rule_name               = (optional) internal name for savegames, rulesets\n\
@@ -250,7 +252,7 @@ uclasses = "\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
 ; Unit classes\n\
-; The number can be variable, up to 32\n\
+; The number can be variable, up to 32.\n\
 ; When adding new classes, remember to check effects.ruleset also.\n\
 ; Eg. if you divide class \'Land\' to two separate classes, you may\n\
 ; want add effect giving City Walls defense bonus against new class\n\
@@ -273,8 +275,8 @@ uclasses = "\
 ; hp_loss_pct         = Hitpoints lost each turn if unit not in city or native base\n\
 ; non_native_def_pct  = Defense power percentage applying when defending on\n\
 ;                       non-native terrain (such as ship in harbor)\n\
-; flags               = List of unit class flags (from the following list; you\n\
-;                       cannot add custom unit class flags)\n\
+; flags               = List of unit class flags; list of built-in flags\n\
+;                       described below and/or user flags defined above\n\
 ; helptext            = optional help text string; should escape all raw newlines\n\
 ;                       so that xgettext parsing works\n\
 ;\n\
@@ -344,6 +346,8 @@ utypes = "\
 ; build_cost    = production shields required to build\n\
 ; pop_cost      = population removed from city when built; for \'Join City\'\n\
 ;                 units this is also the population added to the destination\n\
+; specialist    = optional: add a superspecialist of this type when joining to\n\
+;                 or creating a city (if normal specialist: join as this type)\n\
 ; attack        = base attack strength (0 = cannot attack)\n\
 ; defense       = base defense strength (0 = cannot defend)\n\
 ; hitpoints     = how much damage unit can withstand\n\
@@ -393,9 +397,10 @@ utypes = "\
 ; flags         = special flag strings; list of built-in flags described below\n\
 ;                 and/or user flags defined above\n\
 ;\n\
-; veteran_names = Special veteran level for this unit. See the definitions in\n\
+; veteran_names = Special veteran levels for this unit. See the definitions in\n\
 ;                 game.ruleset. All of the veteran_* entries have to have the\n\
 ;                 same length!\n\
+;                 There can be up to 20 levels.\n\
 ; veteran_base_raise_chance =\n\
 ; veteran_work_raise_chance =\n\
 ; veteran_power_fact =\n\
@@ -641,7 +646,7 @@ terrains = "\
 ;   - \"extra\"            - Name of the extra\n\
 ;   - \"removal_time\"     - Time for cleaning activities (0 = impossible)\n\
 ;                          Nonzero values only affect extras with removal_time 0.\n\
-; animal               = unit type that can appear as animal on the terrain\n\
+; animals              = list of unit types that can appear as animal on the terrain\n\
 ; warmer_wetter_result = result of global warming for wet terrains; one of:\n\
 ;                        \"no\"  -- no change; does not count for warming\n\
 ;                        \"yes\" -- no change; counts for warming\n\
@@ -727,6 +732,31 @@ resources = "\
 ; */ <-- avoid gettext warnings\n\
 "
 
+tiledefs = "\
+\n\
+; /* <-- avoid gettext warnings\n\
+;\n\
+; Tiledef types, there can be up to 8:\n\
+;\n\
+; The actual tag used (the * in [tiledef_*]) must be unique for each tiledef,\n\
+; and may be used in debug output when reading this file.\n\
+;\n\
+;\n\
+; name                 = translatable name as seen by user\n\
+; rule_name            = (optional) internal name for savegames, rulesets\n\
+;                        etc; if not present, \"name\" is used for this\n\
+;                        purpose too. Since the name used in savegames must\n\
+;                        not change, if you want to rename an item after\n\
+;                        a ruleset has been released, you should set\n\
+;                        \"rule_name\" to the original value of \"name\".\n\
+; terrain_flag         = Flag that terrain on the tile must have\n\
+;                        to satisfy tiledef requirements.\n\
+; extras               = List of extras that the tile must have\n\
+;                        to satisfy tiledef requirements.\n\
+;\n\
+; */ <-- avoid gettext warnings\n\
+"
+
 extras = "\
 \n\
 ; /* <-- avoid gettext warnings\n\
@@ -735,7 +765,7 @@ extras = "\
 ; Bases, roads, and resources have additional sections for their specific features.\n\
 ;\n\
 ;\n\
-; Extra types:\n\
+; Extra types, there can be up to 250:\n\
 ;\n\
 ; name                    = translatable name as seen by user\n\
 ; rule_name               = (optional) internal name for savegames, rulesets\n\
@@ -1033,7 +1063,7 @@ disasters = "\
 \n\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
-; Disaster types:\n\
+; Disaster types, there can be up to 10:\n\
 ;\n\
 ; name                    = translatable name as seen by user\n\
 ; reqs                    = requirements for disaster to happen (see effects.ruleset\n\
@@ -1060,7 +1090,7 @@ achievements = "\
 \n\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
-; Achievement types:\n\
+; Achievement types, there can be up to 40:\n\
 ;\n\
 ; name                    = translatable name as seen by user\n\
 ; rule_name               = (optional) internal name for savegames, rulesets\n\
@@ -1111,7 +1141,7 @@ goods = "\
 \n\
 ; /* <-- avoid gettext warnings\n\
 ;\n\
-; Goods types:\n\
+; Goods types, there can be up to 25:\n\
 ;\n\
 ; name                    = translatable name as seen by user\n\
 ; rule_name               = (optional) internal name for savegames, rulesets\n\
@@ -1231,7 +1261,7 @@ nationgroups = "\
 \n\
 ; Descriptions of nation groups\n\
 ; These are more cosmetic than sets; they affect the \"pick nation\" dialog,\n\
-; random nation selection, and possibly ruleset behaviour.\n\
+; random nation selection, and possibly ruleset behavior.\n\
 ; It`s OK to not define any nation groups at all.\n\
 ; name          = name of the group (used adjectivally)\n\
 ; hidden        = TRUE to not include this group in the \"pick nation\" dialog\n\
@@ -1285,7 +1315,8 @@ clauses = "\
 
 counters = "\n\
 ; /* <-- avoid gettext warnings\n\
-;Counter types\n\
+;\n\
+; Counter types, there can be up to 20:\n\
 ;\n\
 ;name                    = translatable name as seen by user\n\
 ;rule_name               = (optional) internal name for savegames, rulesets\n\
@@ -1308,6 +1339,7 @@ counters = "\n\
 ;                          vectors (effects, building, units, etc.)\n\
 ;                          and when counter req of this counter\n\
 ;                          will be fulfilled.
+;\n\
 ; */ <-- avoid gettext warnings\n\
 "
 
@@ -1365,6 +1397,15 @@ building = "\
 ;                 (optional)\n\
 "
 
+government = "\
+; Names for custom government flags. There can be up to 8 of these.\n\
+; name          = rule name; In some circumstances user may see this\n\
+;                 as part of some sentences, so try to make it descriptive\n\
+;                 and sensible.\n\
+; helptxt       = displayed in the help for government types with this flag\n\
+;                 (optional)\n\
+"
+
 [sectiondoc]
 ; This section has comments documenting other sections
 
@@ -1379,6 +1420,9 @@ nations_ruledit = "\n\
 
 granary = "\n\
 ; Parameters used to generalize the calculation of city granary size:\n\
+;\n\
+; granary_food_ini is a list of up to 24 integers.\n\
+;\n\
 ;   if city_size <= num_inis:\n\
 ;     city_granary_size = (granary_food_ini[city_size] * foodbox / 100)\n\
 ;   if city_size > num_inis;\n\

@@ -59,9 +59,9 @@
 #include "handicaps.h"
 
 /* ai/default */
-#include "aiferry.h"
-#include "aiguard.h"
 #include "daidata.h"
+#include "daiferry.h"
+#include "daiguard.h"
 #include "dailog.h"
 #include "daimilitary.h"
 #include "daiplayer.h"
@@ -320,7 +320,7 @@ struct tile *immediate_destination(struct unit *punit,
     if (path) {
       for (i = 1; i < path->length; i++) {
         if (path->positions[i].tile == path->positions[i - 1].tile) {
-          /* The path-finding code advices us to wait there to refuel. */
+          /* The path-finding code advice us to wait there to refuel. */
           struct tile *ptile = path->positions[i].tile;
 
           pf_path_destroy(path);
@@ -547,7 +547,7 @@ void dai_fill_unit_param(struct ai_type *ait, struct pf_parameter *parameter,
   if (unit_has_type_flag(punit, UTYF_WORKERS)) {
     parameter->get_TB = no_fights;
   } else if (long_path && unit_is_cityfounder(punit)) {
-    /* Default tile behaviour;
+    /* Default tile behavior;
      * move as far along the path to the destination as we can;
      * that is, ignore the presence of enemy units when computing the
      * path.
@@ -563,7 +563,7 @@ void dai_fill_unit_param(struct ai_type *ait, struct pf_parameter *parameter,
     parameter->get_TB = no_fights;
   } else if (is_losing_hp(punit)) {
     /* Losing hitpoints over time (helicopter in classic rules) */
-    /* Default tile behaviour */
+    /* Default tile behavior */
   } else if (utype_may_act_at_all(unit_type_get(punit))) {
     switch (unit_data->task) {
     case AIUNIT_AUTO_WORKER:
@@ -584,7 +584,7 @@ void dai_fill_unit_param(struct ai_type *ait, struct pf_parameter *parameter,
       parameter->get_TB = no_fights;
       break;
     case AIUNIT_NONE:
-      /* Default tile behaviour */
+      /* Default tile behavior */
       break;
     }
   } else {
@@ -837,11 +837,21 @@ bool dai_unit_attack(struct ai_type *ait, struct unit *punit,
     /* Choose capture. */
     unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
                    0, "", ACTION_CAPTURE_UNITS);
+  } else if (is_action_enabled_unit_on_stack(nmap, ACTION_COLLECT_RANSOM,
+                                             punit, ptile)) {
+    /* Choose "Collect Ransom". */
+    unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
+                   0, "", ACTION_COLLECT_RANSOM);
   } else if (is_action_enabled_unit_on_stack(nmap, ACTION_BOMBARD_LETHAL,
                                              punit, ptile)) {
     /* Choose "Bombard Lethal". */
     unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
                    0, "", ACTION_BOMBARD_LETHAL);
+  } else if (is_action_enabled_unit_on_stack(nmap, ACTION_BOMBARD_LETHAL2,
+                                             punit, ptile)) {
+    /* Choose "Bombard Lethal 2". */
+    unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
+                   0, "", ACTION_BOMBARD_LETHAL2);
   } else if (is_action_enabled_unit_on_stack(nmap, ACTION_BOMBARD,
                                              punit, ptile)) {
     /* Choose "Bombard". */
@@ -857,6 +867,11 @@ bool dai_unit_attack(struct ai_type *ait, struct unit *punit,
     /* Choose "Bombard 3". */
     unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
                    0, "", ACTION_BOMBARD3);
+  } else if (is_action_enabled_unit_on_stack(nmap, ACTION_BOMBARD4,
+                                             punit, ptile)) {
+    /* Choose "Bombard 4". */
+    unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
+                   0, "", ACTION_BOMBARD4);
   } else if (is_action_enabled_unit_on_stack(nmap, ACTION_NUKE_UNITS,
                                              punit, ptile)) {
     /* Choose "Nuke Units". */
@@ -893,11 +908,21 @@ bool dai_unit_attack(struct ai_type *ait, struct unit *punit,
     /* Choose regular attack. */
     unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
                    0, "", ACTION_ATTACK);
+  } else if (is_action_enabled_unit_on_stack(nmap, ACTION_ATTACK2,
+                                             punit, ptile)) {
+    /* Choose regular attack 2. */
+    unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
+                   0, "", ACTION_ATTACK2);
   } else if (is_action_enabled_unit_on_stack(nmap, ACTION_SUICIDE_ATTACK,
                                              punit, ptile)) {
     /* Choose suicide attack (explode missile). */
     unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
                    0, "", ACTION_SUICIDE_ATTACK);
+  } else if (is_action_enabled_unit_on_stack(nmap, ACTION_SUICIDE_ATTACK2,
+                                             punit, ptile)) {
+    /* Choose suicide attack (explode missile) 2. */
+    unit_do_action(unit_owner(punit), punit->id, tile_index(ptile),
+                   0, "", ACTION_SUICIDE_ATTACK2);
   } else if ((tcity = tile_city(ptile))
              && is_action_enabled_unit_on_city(nmap, ACTION_CONQUER_CITY_SHRINK,
                                                punit, tcity)) {
@@ -1388,7 +1413,7 @@ void dai_build_adv_override(struct ai_type *ait, struct city *pcity,
       int id = improvement_index(pimprove);
 
       if (pcity->server.adv->building_want[id] > want
-          && can_city_build_improvement_now(pcity, pimprove)) {
+          && can_city_build_improvement_now(pcity, pimprove, RPT_CERTAIN)) {
         want = pcity->server.adv->building_want[id];
         chosen = pimprove;
       }

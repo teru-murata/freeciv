@@ -12,7 +12,7 @@
 *****************************************************************************/
 
 /*****************************************************************************
-  ADVERTISEMENT: do not attempt to change the name of the API functions.
+  ADVERTISEMENT: Do not attempt to change the name of the API functions.
   They may be in use in Lua scripts in savefiles, so once released, the
   name and signature cannot change shape even in new major versions of
   Freeciv, until the relevant save format version can no longer be loaded.
@@ -234,12 +234,18 @@ module Player {
     @ can_build_direct(lua_State *L, Player *pplayer, Building_Type *itype);
   bool api_methods_player_can_build_unit_direct
     @ can_build_direct(lua_State *L, Player *pplayer, Unit_Type *utype);
+  bool api_methods_player_can_employ
+    @ can_employ(lua_State *L, Player *pplayer, Specialist *s);
 
   City *api_methods_player_primary_capital
     @ primary_capital(lua_State *L, Player *pplayer);
 
   const char *api_methods_get_diplstate
     @ diplstate(lua_State *L, Player *pplayer1, Player *pplayer2);
+  bool api_methods_player_has_embassy
+    @ has_embassy(lua_State *L, Player *pplayer, Player *target);
+  bool api_methods_player_team_has_embassy
+    @ team_has_embassy(lua_State *L, Player *pplayer, Player *target);
 }
 
 module methods_private {
@@ -305,6 +311,10 @@ module City {
 
   int api_methods_city_nationality_citizens
     @ nationality_citizens(lua_State *L, City *self, Player *nationality);
+  bool api_methods_city_can_employ
+    @ can_employ(lua_State *L, City *pcity, Specialist *s);
+  int api_methods_city_num_specialists
+    @ num_specialists (lua_State *L, City *pcity, Specialist *s);
 }
 
 $[
@@ -547,6 +557,10 @@ module Action {
 
 /* Module Specialist */
 module Specialist {
+  module properties {
+    bool api_methods_specialist_is_super
+      @ is_super (lua_State *L, Specialist *s);
+  }
   const char *api_methods_specialist_rule_name
     @ rule_name (lua_State *L, Specialist *self);
   const char *api_methods_specialist_name_translation
@@ -601,10 +615,6 @@ module find {
     @ nation_type (lua_State *L, const char *name_orig);
   Nation_Type *api_find_nation_type
     @ nation_type (lua_State *L, int nation_type_id);
-  Action *api_find_action_by_name
-    @ action (lua_State *L, const char *name_orig);
-  Action *api_find_action
-    @ action (lua_State *L, int action_type_id);
   Building_Type *api_find_building_type_by_name
     @ building_type (lua_State *L, const char *name_orig);
   Building_Type *api_find_building_type
@@ -672,6 +682,9 @@ module effects {
   int api_effects_tile_bonus
     @ tile_bonus(lua_State *L, Tile *ptile, City *pcity,
                  const char *output_id, const char *effect_type);
+  int api_effects_specialist_bonus
+    @ specialist_bonus (lua_State *L, Specialist *s, lua_Object d,
+                        const char *output_id, const char *effect_type);
   int api_effects_unit_vs_tile_bonus
     @ unit_vs_tile_bonus(lua_State *L, Unit *punit, Tile *ptile,
                          const char *effect_type);

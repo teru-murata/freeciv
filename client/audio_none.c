@@ -26,6 +26,8 @@
 
 #include "audio_none.h"
 
+static double none_audio_volume;
+
 /**********************************************************************//**
   Clean up
 **************************************************************************/
@@ -52,12 +54,14 @@ static void none_audio_wait(void)
   Play sound sample
 **************************************************************************/
 static bool none_audio_play(const char *const tag, const char *const fullpath,
-                            bool repeat, audio_finished_callback cb)
+                            bool repeat, bool music,
+                            audio_finished_callback cb)
 {
   if (strcmp(tag, "e_turn_bell") == 0) {
     sound_bell();
     return TRUE;
   }
+
   return FALSE;
 }
 
@@ -73,6 +77,22 @@ static void none_audio_pause(void)
 **************************************************************************/
 static void none_audio_resume(void)
 {
+}
+
+/**********************************************************************//**
+  Adjust volume
+**************************************************************************/
+static void none_audio_set_volume(double volume)
+{
+  none_audio_volume = volume;
+}
+
+/**********************************************************************//**
+  Get the volume.
+**************************************************************************/
+static double none_audio_get_volume(void)
+{
+  return none_audio_volume;
 }
 
 /**********************************************************************//**
@@ -95,6 +115,7 @@ void audio_none_init(void)
   sz_strlcpy(self.name, "none");
   sz_strlcpy(self.descr, "/dev/null plugin");
   self.initialized = FALSE;
+  self.dummy = TRUE;
   self.init = none_audio_init;
   self.shutdown = none_audio_shutdown;
   self.stop = none_audio_stop;
@@ -102,5 +123,9 @@ void audio_none_init(void)
   self.play = none_audio_play;
   self.pause = none_audio_pause;
   self.resume = none_audio_resume;
+  self.set_volume = none_audio_set_volume;
+  self.get_volume = none_audio_get_volume;
   audio_add_plugin(&self);
+
+  none_audio_volume = 1.0;
 }

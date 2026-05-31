@@ -40,9 +40,27 @@
 #include "server_settings.h"
 #include "specialist.h"
 #include "style.h"
+#include "tiledef.h"
 #include "victory.h" /* victory_enabled() */
 
 #include "requirements.h"
+
+struct thr_req_data
+{
+  fc_thread_id thr_id;
+};
+
+/* get 'struct thr_req_data_list' and related functions: */
+#define SPECLIST_TAG thr_req_data
+#define SPECLIST_TYPE struct thr_req_data
+#include "speclist.h"
+
+#define thr_req_data_list_iterate(trlist, ptrdata) \
+    TYPED_LIST_ITERATE(struct thr_req_data, trlist, ptrdata)
+#define thr_req_data_list_iterate_end  LIST_ITERATE_END
+
+static struct thr_req_data_list *trdatas;
+static fc_mutex trmutex;
 
 /************************************************************************
   Container for req_item_found functions
@@ -229,6 +247,43 @@ struct req_def {
 };
 
 /**********************************************************************//**
+  Thread exit callback
+**************************************************************************/
+static void thr_exit_cb(void)
+{
+  fc_thread_id self = fc_thread_self();
+
+  fc_mutex_allocate(&trmutex);
+  thr_req_data_list_iterate(trdatas, data) {
+    if (fc_threads_equal(self, data->thr_id)) {
+      thr_req_data_list_remove(trdatas, data);
+      free(data);
+      break;
+    }
+  } thr_req_data_list_iterate_end;
+  fc_mutex_release(&trmutex);
+}
+
+/**********************************************************************//**
+  Initialize requirements module
+**************************************************************************/
+void requirements_init(void)
+{
+  trdatas = thr_req_data_list_new();
+  fc_mutex_init(&trmutex);
+  register_at_thread_exit_callback(thr_exit_cb);
+}
+
+/**********************************************************************//**
+  Deinitialize requirements module
+**************************************************************************/
+void requirements_free(void)
+{
+  fc_mutex_destroy(&trmutex);
+  thr_req_data_list_destroy(trdatas);
+}
+
+/**********************************************************************//**
   Parse requirement type (kind) and value strings into a universal
   structure. Passing in a nullptr type is considered VUT_NONE (not an error).
 
@@ -304,6 +359,12 @@ void universal_value_from_str(struct universal *source, const char *value)
       return;
     }
     break;
+  case VUT_GOVFLAG:
+    source->value.govflag = gov_flag_id_by_name(value, fc_strcasecmp);
+    if (gov_flag_id_is_valid(source->value.govflag)) {
+      return;
+    }
+    break;
   case VUT_ACHIEVEMENT:
     source->value.achievement = achievement_by_rule_name(value);
     if (source->value.achievement != nullptr) {
@@ -344,6 +405,13 @@ void universal_value_from_str(struct universal *source, const char *value)
   case VUT_EXTRA:
     source->value.extra = extra_type_by_rule_name(value);
     if (source->value.extra != nullptr) {
+      return;
+    }
+    break;
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
+    source->value.tiledef = tiledef_by_rule_name(value);
+    if (source->value.tiledef != nullptr) {
       return;
     }
     break;
@@ -473,6 +541,12 @@ void universal_value_from_str(struct universal *source, const char *value)
       return;
     }
     break;
+  case VUT_FUTURETECHS:
+    source->value.future_techs = atoi(value);
+    if (source->value.future_techs > 0) {
+      return;
+    }
+    break;
   case VUT_MINCITIES:
     source->value.min_cities = atoi(value);
     if (source->value.min_cities > 0) {
@@ -521,9 +595,15 @@ void universal_value_from_str(struct universal *source, const char *value)
       return;
     }
     break;
-  case VUT_MAXTILEUNITS:
-    source->value.max_tile_units = atoi(value);
-    if (0 <= source->value.max_tile_units) {
+  case VUT_MAXTILETOTALUNITS:
+    source->value.max_tile_total_units = atoi(value);
+    if (0 <= source->value.max_tile_total_units) {
+      return;
+    }
+    break;
+  case VUT_MAXTILETOPUNITS:
+    source->value.max_tile_top_units = atoi(value);
+    if (0 <= source->value.max_tile_top_units) {
       return;
     }
     break;
@@ -673,6 +753,9 @@ struct universal universal_by_number(const enum universals_n kind,
       return source;
     }
     break;
+  case VUT_GOVFLAG:
+    source.value.govflag = value;
+    return source;
   case VUT_ACHIEVEMENT:
     source.value.achievement = achievement_by_number(value);
     if (source.value.achievement != nullptr) {
@@ -703,6 +786,10 @@ struct universal universal_by_number(const enum universals_n kind,
     return source;
   case VUT_EXTRA:
     source.value.extra = extra_by_number(value);
+    return source;
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
+    source.value.tiledef = tiledef_by_number(value);
     return source;
   case VUT_GOOD:
     source.value.good = goods_by_number(value);
@@ -792,6 +879,9 @@ struct universal universal_by_number(const enum universals_n kind,
   case VUT_MINTECHS:
     source.value.min_techs = value;
     return source;
+  case VUT_FUTURETECHS:
+    source.value.future_techs = value;
+    return source;
   case VUT_MINCITIES:
     source.value.min_cities = value;
     return source;
@@ -819,8 +909,11 @@ struct universal universal_by_number(const enum universals_n kind,
   case VUT_AI_LEVEL:
     source.value.ai_level = value;
     return source;
-  case VUT_MAXTILEUNITS:
-    source.value.max_tile_units = value;
+  case VUT_MAXTILETOTALUNITS:
+    source.value.max_tile_total_units = value;
+    return source;
+  case VUT_MAXTILETOPUNITS:
+    source.value.max_tile_top_units = value;
     return source;
   case VUT_TERRAINCLASS:
     source.value.terrainclass = value;
@@ -920,6 +1013,8 @@ int universal_number(const struct universal *source)
     return source->value.techflag;
   case VUT_GOVERNMENT:
     return government_number(source->value.govern);
+  case VUT_GOVFLAG:
+    return source->value.govflag;
   case VUT_ACHIEVEMENT:
     return achievement_number(source->value.achievement);
   case VUT_STYLE:
@@ -935,6 +1030,9 @@ int universal_number(const struct universal *source)
     return source->value.plr_flag;
   case VUT_EXTRA:
     return extra_number(source->value.extra);
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
+    return tiledef_number(source->value.tiledef);
   case VUT_GOOD:
     return goods_number(source->value.good);
   case VUT_TERRAIN:
@@ -979,6 +1077,8 @@ int universal_number(const struct universal *source)
     return source->value.form_age;
   case VUT_MINTECHS:
     return source->value.min_techs;
+  case VUT_FUTURETECHS:
+    return source->value.future_techs;
   case VUT_MINCITIES:
     return source->value.min_cities;
   case VUT_ACTION:
@@ -995,8 +1095,10 @@ int universal_number(const struct universal *source)
     return source->value.minforeignpct;
   case VUT_AI_LEVEL:
     return source->value.ai_level;
-  case VUT_MAXTILEUNITS:
-    return source->value.max_tile_units;
+  case VUT_MAXTILETOTALUNITS:
+    return source->value.max_tile_total_units;
+  case VUT_MAXTILETOPUNITS:
+    return source->value.max_tile_top_units;
   case VUT_TERRAINCLASS:
     return source->value.terrainclass;
    case VUT_ROADFLAG:
@@ -1132,6 +1234,7 @@ struct requirement req_from_str(const char *type, const char *range,
         req.range = REQ_RANGE_LOCAL;
         break;
       case VUT_EXTRA:
+      case VUT_TILEDEF:
       case VUT_ROADFLAG:
       case VUT_EXTRAFLAG:
         /* Keep old behavior */
@@ -1142,7 +1245,8 @@ struct requirement req_from_str(const char *type, const char *range,
       case VUT_TERRAINCLASS:
       case VUT_TERRAINALTER:
       case VUT_CITYTILE:
-      case VUT_MAXTILEUNITS:
+      case VUT_MAXTILETOTALUNITS:
+      case VUT_MAXTILETOPUNITS:
       case VUT_MINLATITUDE:
       case VUT_MAXLATITUDE:
       case VUT_MAX_DISTANCE_SQ:
@@ -1156,9 +1260,11 @@ struct requirement req_from_str(const char *type, const char *range,
       case VUT_ORIGINAL_OWNER:
       case VUT_CITYSTATUS:
       case VUT_GOOD:
+      case VUT_TILEDEF_CONNECTED:
         req.range = REQ_RANGE_CITY;
         break;
       case VUT_GOVERNMENT:
+      case VUT_GOVFLAG:
       case VUT_ACHIEVEMENT:
       case VUT_STYLE:
       case VUT_ADVANCE:
@@ -1172,6 +1278,7 @@ struct requirement req_from_str(const char *type, const char *range,
       case VUT_PLAYER_FLAG:
       case VUT_PLAYER_STATE:
       case VUT_MINCITIES:
+      case VUT_FUTURETECHS:
         req.range = REQ_RANGE_PLAYER;
         break;
       case VUT_MINYEAR:
@@ -1218,8 +1325,13 @@ struct requirement req_from_str(const char *type, const char *range,
     case VUT_EXTRAFLAG:
       invalid = (req.range > REQ_RANGE_TRADE_ROUTE);
       break;
+    case VUT_TILEDEF:
+      invalid = (req.range > REQ_RANGE_TRADE_ROUTE
+                 || req.range == REQ_RANGE_LOCAL);
+      break;
     case VUT_ACHIEVEMENT:
     case VUT_MINTECHS:
+    case VUT_FUTURETECHS:
       invalid = (req.range < REQ_RANGE_PLAYER);
       break;
     case VUT_ADVANCE:
@@ -1228,6 +1340,7 @@ struct requirement req_from_str(const char *type, const char *range,
                  && req.range != REQ_RANGE_LOCAL);
       break;
     case VUT_GOVERNMENT:
+    case VUT_GOVFLAG:
     case VUT_AI_LEVEL:
     case VUT_STYLE:
     case VUT_MINCITIES:
@@ -1242,6 +1355,7 @@ struct requirement req_from_str(const char *type, const char *range,
       break;
     case VUT_GOOD:
     case VUT_ORIGINAL_OWNER:
+    case VUT_TILEDEF_CONNECTED:
       invalid = (req.range != REQ_RANGE_CITY);
       break;
     case VUT_MINCULTURE:
@@ -1317,7 +1431,8 @@ struct requirement req_from_str(const char *type, const char *range,
       invalid = (req.range != REQ_RANGE_TILE);
       break;
     case VUT_CITYTILE:
-    case VUT_MAXTILEUNITS:
+    case VUT_MAXTILETOTALUNITS:
+    case VUT_MAXTILETOPUNITS:
       invalid = (req.range != REQ_RANGE_TILE
                  && req.range != REQ_RANGE_CADJACENT
                  && req.range != REQ_RANGE_ADJACENT);
@@ -1413,6 +1528,7 @@ struct requirement req_from_str(const char *type, const char *range,
     case VUT_PLAYER_FLAG:
     case VUT_PLAYER_STATE:
     case VUT_GOVERNMENT:
+    case VUT_GOVFLAG:
     case VUT_TERRAIN:
     case VUT_UTYPE:
     case VUT_UTFLAG:
@@ -1447,6 +1563,8 @@ struct requirement req_from_str(const char *type, const char *range,
     case VUT_ROADFLAG:
     case VUT_EXTRAFLAG:
     case VUT_EXTRA:
+    case VUT_TILEDEF:
+    case VUT_TILEDEF_CONNECTED:
     case VUT_GOOD:
     case VUT_TECHFLAG:
     case VUT_ACHIEVEMENT:
@@ -1457,8 +1575,10 @@ struct requirement req_from_str(const char *type, const char *range,
     case VUT_DIPLREL_TILE_O:
     case VUT_DIPLREL_UNITANY:
     case VUT_DIPLREL_UNITANY_O:
-    case VUT_MAXTILEUNITS:
+    case VUT_MAXTILETOTALUNITS:
+    case VUT_MAXTILETOPUNITS:
     case VUT_MINTECHS:
+    case VUT_FUTURETECHS:
     case VUT_MINCITIES:
     case VUT_MINLATITUDE:
     case VUT_MAXLATITUDE:
@@ -2043,23 +2163,38 @@ bool are_requirements_contradictions(const struct requirement *req1,
 }
 
 /**********************************************************************//**
+  Returns the first requirement in the specified requirement vector that
+  contradicts the specified requirement or nullptr if no contradiction was
+  detected.
+  @param req the requirement that may contradict the vector
+  @param vec the requirement vector to look in
+  @return the first local DiplRel requirement.
+**************************************************************************/
+struct requirement *
+req_vec_first_contradiction_in_vec(const struct requirement *req,
+                                   const struct requirement_vector *vec)
+{
+  /* If the requirement is contradicted by any requirement in the vector it
+   * contradicts the entire requirement vector. */
+  requirement_vector_iterate(vec, preq) {
+    if (are_requirements_contradictions(req, preq)) {
+      return preq;
+    }
+  } requirement_vector_iterate_end;
+
+  /* Not a single requirement in the requirement vector is contradicted to be
+   * the specified requirement. */
+  return nullptr;
+}
+
+/**********************************************************************//**
   Returns TRUE if the given requirement contradicts the given requirement
   vector.
 **************************************************************************/
 bool does_req_contradicts_reqs(const struct requirement *req,
                                const struct requirement_vector *vec)
 {
-  /* If the requirement is contradicted by any requirement in the vector it
-   * contradicts the entire requirement vector. */
-  requirement_vector_iterate(vec, preq) {
-    if (are_requirements_contradictions(req, preq)) {
-      return TRUE;
-    }
-  } requirement_vector_iterate_end;
-
-  /* Not a singe requirement in the requirement vector is contradicted be
-   * the specified requirement. */
-  return FALSE;
+  return req_vec_first_contradiction_in_vec(req, vec) != nullptr;
 }
 
 /**********************************************************************//**
@@ -2867,24 +3002,24 @@ is_minforeignpct_req_active(const struct civ_map *nmap,
 }
 
 /**********************************************************************//**
-  Determine whether a maximum units on tile requirement is satisfied in a
-  given context, ignoring parts of the requirement that can be handled
+  Determine whether a maximum total units on tile requirement is satisfied in
+  a given context, ignoring parts of the requirement that can be handled
   uniformly for all requirement types.
 
   context, other_context and req must not be null,
   and req must be a maxunitsontile requirement
 **************************************************************************/
 static enum fc_tristate
-is_maxunitsontile_req_active(const struct civ_map *nmap,
-                             const struct req_context *context,
-                             const struct req_context *other_context,
-                             const struct requirement *req)
+is_maxtotalunitsontile_req_active(const struct civ_map *nmap,
+                                  const struct req_context *context,
+                                  const struct req_context *other_context,
+                                  const struct requirement *req)
 {
   int max_units;
 
-  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_MAXTILEUNITS);
+  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_MAXTILETOTALUNITS);
 
-  max_units = req->source.value.max_tile_units;
+  max_units = req->source.value.max_tile_total_units;
 
   /* TODO: If can't see V_INVIS -> TRI_MAYBE */
   switch (req->range) {
@@ -2915,6 +3050,109 @@ is_maxunitsontile_req_active(const struct civ_map *nmap,
     }
     adjc_iterate(nmap, context->tile, adjc_tile) {
       if (unit_list_size(adjc_tile->units) <= max_units) {
+        return TRI_YES;
+      }
+    } adjc_iterate_end;
+    return TRI_NO;
+  case REQ_RANGE_CITY:
+  case REQ_RANGE_TRADE_ROUTE:
+  case REQ_RANGE_CONTINENT:
+  case REQ_RANGE_PLAYER:
+  case REQ_RANGE_TEAM:
+  case REQ_RANGE_ALLIANCE:
+  case REQ_RANGE_WORLD:
+  case REQ_RANGE_LOCAL:
+  case REQ_RANGE_COUNT:
+    break;
+  }
+
+  fc_assert_msg(FALSE, "Invalid range %d.", req->range);
+
+  return TRI_MAYBE;
+}
+
+
+/**********************************************************************//**
+  Determine whether a maximum top units on tile requirement is satisfied in
+  a given context, ignoring parts of the requirement that can be handled
+  uniformly for all requirement types.
+
+  context, other_context and req must not be null,
+  and req must be a maxunitsontile requirement
+**************************************************************************/
+static enum fc_tristate
+is_maxtopunitsontile_req_active(const struct civ_map *nmap,
+                                const struct req_context *context,
+                                const struct req_context *other_context,
+                                const struct requirement *req)
+{
+  int max_units;
+  int count;
+
+  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_MAXTILETOPUNITS);
+
+  max_units = req->source.value.max_tile_top_units;
+
+  /* TODO: If can't see V_INVIS -> TRI_MAYBE */
+  switch (req->range) {
+  case REQ_RANGE_TILE:
+    if (!context->tile) {
+      return TRI_MAYBE;
+    }
+    count = 0;
+    unit_list_iterate(context->tile->units, punit) {
+      if (!unit_transported(punit)) {
+        count++;
+      }
+    } unit_list_iterate_end;
+    return BOOL_TO_TRISTATE(count <= max_units);
+  case REQ_RANGE_CADJACENT:
+    if (!context->tile) {
+      return TRI_MAYBE;
+    }
+    count = 0;
+    unit_list_iterate(context->tile->units, punit) {
+      if (!unit_transported(punit)) {
+        count++;
+      }
+    } unit_list_iterate_end;
+    if (count <= max_units) {
+      return TRI_YES;
+    }
+    cardinal_adjc_iterate(nmap, context->tile, adjc_tile) {
+      count = 0;
+      unit_list_iterate(adjc_tile->units, punit) {
+        if (!unit_transported(punit)) {
+          count++;
+        }
+      } unit_list_iterate_end;
+      if (count <= max_units) {
+        return TRI_YES;
+      }
+    } cardinal_adjc_iterate_end;
+
+    return TRI_NO;
+  case REQ_RANGE_ADJACENT:
+    if (!context->tile) {
+      return TRI_MAYBE;
+    }
+    count = 0;
+    unit_list_iterate(context->tile->units, punit) {
+      if (!unit_transported(punit)) {
+        count++;
+      }
+    } unit_list_iterate_end;
+    if (count <= max_units) {
+      return TRI_YES;
+    }
+    adjc_iterate(nmap, context->tile, adjc_tile) {
+      count = 0;
+      unit_list_iterate(adjc_tile->units, punit) {
+        if (!unit_transported(punit)) {
+          count++;
+        }
+      } unit_list_iterate_end;
+      if (count <= max_units) {
         return TRI_YES;
       }
     } adjc_iterate_end;
@@ -3028,6 +3266,141 @@ is_extra_req_active(const struct civ_map *nmap,
   case REQ_RANGE_WORLD:
   case REQ_RANGE_COUNT:
     break;
+  }
+
+  fc_assert_msg(FALSE, "Invalid range %d.", req->range);
+
+  return TRI_MAYBE;
+}
+
+/**********************************************************************//**
+  Determine whether a tiledef requirement is satisfied in a given context,
+  ignoring parts of the requirement that can be handled uniformly for all
+  requirement types.
+
+  context, other_context and req must not be null,
+  and req must be a tiledef requirement
+**************************************************************************/
+static enum fc_tristate
+is_tiledef_req_active(const struct civ_map *nmap,
+                      const struct req_context *context,
+                      const struct req_context *other_context,
+                      const struct requirement *req)
+{
+  const struct tiledef *ptdef;
+  enum fc_tristate ret;
+
+  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_TILEDEF);
+
+  ptdef = req->source.value.tiledef;
+
+  switch (req->range) {
+  case REQ_RANGE_TILE:
+    /* The requirement is filled if the tile has tiledef of requested type. */
+    if (!context->tile) {
+      return TRI_MAYBE;
+    }
+    return BOOL_TO_TRISTATE(tile_matches_tiledef(ptdef, context->tile));
+  case REQ_RANGE_CADJACENT:
+    if (!context->tile) {
+      return TRI_MAYBE;
+    }
+    return BOOL_TO_TRISTATE(tile_matches_tiledef(ptdef, context->tile)
+                            || is_tiledef_card_near(nmap, context->tile, ptdef));
+  case REQ_RANGE_ADJACENT:
+    if (!context->tile) {
+      return TRI_MAYBE;
+    }
+    return BOOL_TO_TRISTATE(tile_matches_tiledef(ptdef, context->tile)
+                            || is_tiledef_near_tile(nmap, context->tile, ptdef));
+  case REQ_RANGE_CITY:
+    if (!context->city) {
+      return TRI_MAYBE;
+    }
+    city_tile_iterate(nmap, city_map_radius_sq_get(context->city),
+                      city_tile(context->city), ptile) {
+      if (tile_matches_tiledef(ptdef, ptile)) {
+        return TRI_YES;
+      }
+    } city_tile_iterate_end;
+
+    return TRI_NO;
+
+  case REQ_RANGE_TRADE_ROUTE:
+    if (!context->city) {
+      return TRI_MAYBE;
+    }
+    city_tile_iterate(nmap, city_map_radius_sq_get(context->city),
+                      city_tile(context->city), ptile) {
+      if (tile_matches_tiledef(ptdef, ptile)) {
+        return TRI_YES;
+      }
+    } city_tile_iterate_end;
+
+    ret = TRI_NO;
+    trade_partners_iterate(context->city, trade_partner) {
+      if (trade_partner == nullptr) {
+        ret = TRI_MAYBE;
+      } else {
+        city_tile_iterate(nmap, city_map_radius_sq_get(trade_partner),
+                          city_tile(trade_partner), ptile) {
+          if (tile_matches_tiledef(ptdef, ptile)) {
+            return TRI_YES;
+          }
+        } city_tile_iterate_end;
+      }
+    } trade_partners_iterate_end;
+
+    return ret;
+
+  case REQ_RANGE_LOCAL:
+  case REQ_RANGE_CONTINENT:
+  case REQ_RANGE_PLAYER:
+  case REQ_RANGE_TEAM:
+  case REQ_RANGE_ALLIANCE:
+  case REQ_RANGE_WORLD:
+  case REQ_RANGE_COUNT:
+    break;
+  }
+
+  fc_assert_msg(FALSE, "Invalid range %d.", req->range);
+
+  return TRI_MAYBE;
+}
+
+/**********************************************************************//**
+  Determine whether a tiledef connected requirement is satisfied in
+  a given context, ignoring parts of the requirement that can be handled
+  uniformly for all requirement types.
+
+  context, other_context and req must not be null,
+  and req must be a tiledef requirement
+**************************************************************************/
+static enum fc_tristate
+is_tiledef_conn_req_active(const struct civ_map *nmap,
+                           const struct req_context *context,
+                           const struct req_context *other_context,
+                           const struct requirement *req)
+{
+  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_TILEDEF_CONNECTED);
+
+  if (!is_server()) {
+    /* Client does not know about access areas */
+    return TRI_MAYBE;
+  }
+
+  if (req->range == REQ_RANGE_CITY) {
+    if (context->city == nullptr
+        || context->city->server.aarea == nullptr) {
+      return TRI_MAYBE;
+    }
+
+    if (BV_ISSET(context->city->server.aarea->tiledefs,
+                 tiledef_index(req->source.value.tiledef))) {
+      return TRI_YES;
+    }
+
+    return TRI_NO;
   }
 
   fc_assert_msg(FALSE, "Invalid range %d.", req->range);
@@ -3737,6 +4110,30 @@ is_gov_req_active(const struct civ_map *nmap,
 }
 
 /**********************************************************************//**
+  Determine whether a government flag requirement is satisfied in a given
+  context, ignoring parts of the requirement that can be handled uniformly
+  for all requirement types.
+
+  context, other_context and req must not be null,
+  and req must be a gov flag requirement
+**************************************************************************/
+static enum fc_tristate
+is_govflag_req_active(const struct civ_map *nmap,
+                      const struct req_context *context,
+                      const struct req_context *other_context,
+                      const struct requirement *req)
+{
+  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_GOVFLAG);
+
+  if (context->player == nullptr) {
+    return TRI_MAYBE;
+  } else {
+    return BOOL_TO_TRISTATE(BV_ISSET(government_of_player(context->player)->flags,
+                                     req->source.value.govflag));
+  }
+}
+
+/**********************************************************************//**
   Determine whether a style requirement is satisfied in a given context,
   ignoring parts of the requirement that can be handled uniformly for all
   requirement types.
@@ -3790,6 +4187,44 @@ is_mintechs_req_active(const struct civ_map *nmap,
                   (research_get(context->player)->techs_researched - 1)
                   >= req->source.value.min_techs
               );
+    }
+  default:
+    return TRI_MAYBE;
+  }
+}
+
+/**********************************************************************//**
+  Determine whether a minimum future technologies requirement is satisfied
+  in a given context, ignoring parts of the requirement that can be handled
+  uniformly for all requirement types.
+
+  context, other_context and req must not be null,
+  and req must be a mintechs requirement
+**************************************************************************/
+static enum fc_tristate
+is_futuretechs_req_active(const struct civ_map *nmap,
+                          const struct req_context *context,
+                          const struct req_context *other_context,
+                          const struct requirement *req)
+{
+  IS_REQ_ACTIVE_VARIANT_ASSERT(VUT_FUTURETECHS);
+
+  switch (req->range) {
+  case REQ_RANGE_WORLD:
+    players_iterate_alive(plr) {
+      if (research_get(plr)->future_tech
+          >= req->source.value.future_techs) {
+        return TRI_YES;
+      }
+    } players_iterate_alive_end;
+
+    return TRI_NO;
+  case REQ_RANGE_PLAYER:
+    if (context->player == nullptr) {
+      return TRI_MAYBE;
+    } else {
+      return BOOL_TO_TRISTATE(research_get(context->player)->future_tech
+                              >= req->source.value.future_techs);
     }
   default:
     return TRI_MAYBE;
@@ -5732,6 +6167,55 @@ is_citystatus_req_active(const struct civ_map *nmap,
 
     return TRI_MAYBE;
 
+  case CITYS_CAPITALCONNECTED:
+    if (!is_server()) {
+      /* Client has no idea. */
+      return TRI_MAYBE;
+    }
+
+    switch (req->range) {
+    case REQ_RANGE_CITY:
+      return BOOL_TO_TRISTATE(context->city->server.aarea != nullptr
+                              && context->city->server.aarea->capital);
+    case REQ_RANGE_TRADE_ROUTE:
+      {
+        enum fc_tristate ret;
+
+        if (context->city->server.aarea != nullptr
+            && context->city->server.aarea->capital) {
+          return TRI_YES;
+        }
+
+        ret = TRI_NO;
+        trade_partners_iterate(context->city, trade_partner) {
+          if (trade_partner == nullptr) {
+            ret = TRI_MAYBE;
+          } else if (trade_partner->server.aarea != nullptr
+                     && trade_partner->server.aarea->capital) {
+            return TRI_YES;
+          }
+        } trade_partners_iterate_end;
+
+        return ret;
+      }
+    case REQ_RANGE_LOCAL:
+    case REQ_RANGE_TILE:
+    case REQ_RANGE_CADJACENT:
+    case REQ_RANGE_ADJACENT:
+    case REQ_RANGE_CONTINENT:
+    case REQ_RANGE_PLAYER:
+    case REQ_RANGE_TEAM:
+    case REQ_RANGE_ALLIANCE:
+    case REQ_RANGE_WORLD:
+    case REQ_RANGE_COUNT:
+      break;
+    }
+
+    fc_assert_msg(FALSE, "Invalid range %d for citystatus CapitalConnected.",
+                         req->range);
+
+    return TRI_MAYBE;
+
   case CITYS_LAST:
     break;
   }
@@ -6196,9 +6680,13 @@ static struct req_def req_definitions[VUT_COUNT] = {
   [VUT_DIPLREL_UNITANY] = {is_diplrel_unitany_req_active, REQUCH_NO},
   [VUT_DIPLREL_UNITANY_O] = {is_diplrel_unitany_o_req_active, REQUCH_NO},
   [VUT_EXTRA] = {is_extra_req_active, REQUCH_NO, REQUC_LOCAL},
+  [VUT_TILEDEF] = {is_tiledef_req_active, REQUCH_NO, REQUC_LOCAL},
+  [VUT_TILEDEF_CONNECTED] = {is_tiledef_conn_req_active, REQUCH_NO, REQUC_LOCAL},
   [VUT_EXTRAFLAG] = {is_extraflag_req_active, REQUCH_NO, REQUC_LOCAL},
+  [VUT_FUTURETECHS] = {is_futuretechs_req_active, REQUCH_ACT, REQUC_WORLD},
   [VUT_GOOD] = {is_good_req_active, REQUCH_NO},
   [VUT_GOVERNMENT] = {is_gov_req_active, REQUCH_NO},
+  [VUT_GOVFLAG] = {is_govflag_req_active, REQUCH_NO},
   [VUT_IMPROVEMENT] = {is_building_req_active, REQUCH_NO, REQUC_IMPR},
   [VUT_SITE] = {is_building_req_active, REQUCH_NO, REQUC_IMPR},
   [VUT_IMPR_GENUS] = {is_buildinggenus_req_active, REQUCH_YES},
@@ -6208,7 +6696,8 @@ static struct req_def req_definitions[VUT_COUNT] = {
   [VUT_MAX_DISTANCE_SQ] = {is_max_distance_sq_req_active, REQUCH_YES},
   [VUT_MAX_REGION_TILES] = {is_max_region_tiles_req_active, REQUCH_NO},
   [VUT_MAXLATITUDE] = {is_latitude_req_active, REQUCH_YES},
-  [VUT_MAXTILEUNITS] = {is_maxunitsontile_req_active, REQUCH_NO},
+  [VUT_MAXTILETOTALUNITS] = {is_maxtotalunitsontile_req_active, REQUCH_NO},
+  [VUT_MAXTILETOPUNITS] = {is_maxtopunitsontile_req_active, REQUCH_NO},
   [VUT_MINCALFRAG] = {is_mincalfrag_req_active, REQUCH_NO},
   [VUT_MINCULTURE] = {is_minculture_req_active, REQUCH_NO},
   [VUT_MINFOREIGNPCT] = {is_minforeignpct_req_active, REQUCH_NO},
@@ -6263,8 +6752,25 @@ bool is_req_active(const struct req_context *context,
                    const enum   req_problem_type prob_type)
 {
   const struct civ_map *nmap = &(wld.map);
-  enum fc_tristate eval = tri_req_present(nmap, context, other_context,
-                                          req);
+  enum fc_tristate eval;
+  fc_thread_id self = fc_thread_self();
+  struct thr_req_data *trdata = nullptr;
+
+  fc_mutex_allocate(&trmutex);
+  thr_req_data_list_iterate(trdatas, data) {
+    if (fc_threads_equal(self, data->thr_id)) {
+      trdata = data;
+    }
+  } thr_req_data_list_iterate_end;
+
+  if (trdata == nullptr) {
+    trdata = fc_malloc(sizeof(struct thr_req_data));
+    trdata->thr_id = self;
+    thr_req_data_list_append(trdatas, trdata);
+  }
+  fc_mutex_release(&trmutex);
+
+  eval = tri_req_present(nmap, context, other_context, req);
 
   if (eval == TRI_MAYBE) {
     if (prob_type == RPT_POSSIBLE) {
@@ -6273,6 +6779,7 @@ bool is_req_active(const struct req_context *context,
       return FALSE;
     }
   }
+
   return req->present ? (eval != TRI_NO) : (eval != TRI_YES);
 }
 
@@ -6742,6 +7249,7 @@ bool universal_never_there(const struct universal *source)
   case VUT_ADVANCE:
   case VUT_TECHFLAG:
   case VUT_GOVERNMENT:
+  case VUT_GOVFLAG:
   case VUT_ACHIEVEMENT:
   case VUT_IMPROVEMENT:
   case VUT_SITE:
@@ -6753,6 +7261,7 @@ bool universal_never_there(const struct universal *source)
   case VUT_MINCULTURE:
   case VUT_MINFOREIGNPCT:
   case VUT_MINTECHS:
+  case VUT_FUTURETECHS:
   case VUT_MINCITIES:
   case VUT_NATIONALITY:
   case VUT_ORIGINAL_OWNER: /* As long as midgame player creation or civil war possible */
@@ -6761,7 +7270,8 @@ bool universal_never_there(const struct universal *source)
   case VUT_DIPLREL_TILE_O:
   case VUT_DIPLREL_UNITANY:
   case VUT_DIPLREL_UNITANY_O:
-  case VUT_MAXTILEUNITS:
+  case VUT_MAXTILETOTALUNITS:
+  case VUT_MAXTILETOPUNITS:
   case VUT_UTYPE:
   case VUT_UCLASS:
   case VUT_MINVETERAN:
@@ -6775,6 +7285,8 @@ bool universal_never_there(const struct universal *source)
   case VUT_MINCALFRAG:
   case VUT_TERRAIN:
   case VUT_EXTRA:
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
   case VUT_GOOD:
   case VUT_TERRAINCLASS:
   case VUT_TERRFLAG:
@@ -7353,6 +7865,8 @@ bool are_universals_equal(const struct universal *psource1,
     return psource1->value.techflag == psource2->value.techflag;
   case VUT_GOVERNMENT:
     return psource1->value.govern == psource2->value.govern;
+  case VUT_GOVFLAG:
+    return psource1->value.govflag == psource2->value.govflag;
   case VUT_ACHIEVEMENT:
     return psource1->value.achievement == psource2->value.achievement;
   case VUT_STYLE:
@@ -7370,6 +7884,9 @@ bool are_universals_equal(const struct universal *psource1,
     return psource1->value.plrstate == psource2->value.plrstate;
   case VUT_EXTRA:
     return psource1->value.extra == psource2->value.extra;
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
+    return psource1->value.tiledef == psource2->value.tiledef;
   case VUT_GOOD:
     return psource1->value.good == psource2->value.good;
   case VUT_TERRAIN:
@@ -7414,6 +7931,8 @@ bool are_universals_equal(const struct universal *psource1,
     return psource1->value.form_age == psource2->value.form_age;
   case VUT_MINTECHS:
     return psource1->value.min_techs == psource2->value.min_techs;
+  case VUT_FUTURETECHS:
+    return psource1->value.future_techs == psource2->value.future_techs;
   case VUT_MINCITIES:
     return psource1->value.min_cities == psource2->value.min_cities;
   case VUT_ACTION:
@@ -7431,8 +7950,10 @@ bool are_universals_equal(const struct universal *psource1,
     return psource1->value.minforeignpct == psource2->value.minforeignpct;
   case VUT_AI_LEVEL:
     return psource1->value.ai_level == psource2->value.ai_level;
-  case VUT_MAXTILEUNITS:
-    return psource1->value.max_tile_units == psource2->value.max_tile_units;
+  case VUT_MAXTILETOTALUNITS:
+    return psource1->value.max_tile_total_units == psource2->value.max_tile_total_units;
+  case VUT_MAXTILETOPUNITS:
+    return psource1->value.max_tile_top_units == psource2->value.max_tile_top_units;
   case VUT_TERRAINCLASS:
     return psource1->value.terrainclass == psource2->value.terrainclass;
   case VUT_ROADFLAG:
@@ -7512,6 +8033,8 @@ const char *universal_rule_name(const struct universal *psource)
     return tech_flag_id_name(psource->value.techflag);
   case VUT_GOVERNMENT:
     return government_rule_name(psource->value.govern);
+  case VUT_GOVFLAG:
+    return gov_flag_id_name(psource->value.govflag);
   case VUT_ACHIEVEMENT:
     return achievement_rule_name(psource->value.achievement);
   case VUT_STYLE:
@@ -7529,6 +8052,9 @@ const char *universal_rule_name(const struct universal *psource)
     return plrstate_type_name(psource->value.plrstate);
   case VUT_EXTRA:
     return extra_rule_name(psource->value.extra);
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
+    return tiledef_rule_name(psource->value.tiledef);
   case VUT_GOOD:
     return goods_rule_name(psource->value.good);
   case VUT_TERRAIN:
@@ -7585,6 +8111,10 @@ const char *universal_rule_name(const struct universal *psource)
     fc_snprintf(buffer, sizeof(buffer), "%d", psource->value.min_techs);
 
     return buffer;
+  case VUT_FUTURETECHS:
+    fc_snprintf(buffer, sizeof(buffer), "%d", psource->value.future_techs);
+
+    return buffer;
   case VUT_MINCITIES:
     fc_snprintf(buffer, sizeof(buffer), "%d", psource->value.min_cities);
 
@@ -7609,8 +8139,11 @@ const char *universal_rule_name(const struct universal *psource)
     return buffer;
   case VUT_AI_LEVEL:
     return ai_level_name(psource->value.ai_level);
-  case VUT_MAXTILEUNITS:
-    fc_snprintf(buffer, sizeof(buffer), "%d", psource->value.max_tile_units);
+  case VUT_MAXTILETOTALUNITS:
+    fc_snprintf(buffer, sizeof(buffer), "%d", psource->value.max_tile_total_units);
+    return buffer;
+  case VUT_MAXTILETOPUNITS:
+    fc_snprintf(buffer, sizeof(buffer), "%d", psource->value.max_tile_top_units);
     return buffer;
   case VUT_TERRAINCLASS:
     return terrain_class_name(psource->value.terrainclass);
@@ -7673,6 +8206,10 @@ const char *universal_name_translation(const struct universal *psource,
     fc_strlcat(buf, government_name_translation(psource->value.govern),
                bufsz);
     return buf;
+  case VUT_GOVFLAG:
+    cat_snprintf(buf, bufsz, _("\"%s\" gov"),
+                 gov_flag_id_translated_name(psource->value.govflag));
+    return buf;
   case VUT_ACHIEVEMENT:
     fc_strlcat(buf, achievement_name_translation(psource->value.achievement),
                bufsz);
@@ -7717,6 +8254,10 @@ const char *universal_name_translation(const struct universal *psource,
     return buf;
   case VUT_EXTRA:
     fc_strlcat(buf, extra_name_translation(psource->value.extra), bufsz);
+    return buf;
+  case VUT_TILEDEF:
+  case VUT_TILEDEF_CONNECTED:
+    fc_strlcat(buf, tiledef_name_translation(psource->value.tiledef), bufsz);
     return buf;
   case VUT_GOOD:
     fc_strlcat(buf, goods_name_translation(psource->value.good), bufsz);
@@ -7847,6 +8388,10 @@ const char *universal_name_translation(const struct universal *psource,
     cat_snprintf(buf, bufsz, _("%d Techs"),
                  psource->value.min_techs);
     return buf;
+  case VUT_FUTURETECHS:
+    cat_snprintf(buf, bufsz, _("%d Future techs"),
+                 psource->value.future_techs);
+    return buf;
   case VUT_MINCITIES:
     cat_snprintf(buf, bufsz, _("%d Cities"),
                  psource->value.min_cities);
@@ -7880,11 +8425,18 @@ const char *universal_name_translation(const struct universal *psource,
     cat_snprintf(buf, bufsz, _("%s AI"),
                  ai_level_translated_name(psource->value.ai_level)); /* FIXME */
     return buf;
-  case VUT_MAXTILEUNITS:
+  case VUT_MAXTILETOTALUNITS:
+    /* TRANS: here <= means 'less than or equal' */
+    cat_snprintf(buf, bufsz, PL_("<=%d total unit",
+                                 "<=%d total units",
+                                 psource->value.max_tile_total_units),
+                 psource->value.max_tile_total_units);
+    return buf;
+  case VUT_MAXTILETOPUNITS:
     /* TRANS: here <= means 'less than or equal' */
     cat_snprintf(buf, bufsz, PL_("<=%d unit",
-                                 "<=%d units", psource->value.max_tile_units),
-                 psource->value.max_tile_units);
+                                 "<=%d units", psource->value.max_tile_top_units),
+                 psource->value.max_tile_top_units);
     return buf;
   case VUT_TERRAINCLASS:
     /* TRANS: Terrain class: "Land terrain" */
@@ -7983,6 +8535,9 @@ const char *universal_name_translation(const struct universal *psource,
     case CITYS_TRANSFERRED:
       /* TRANS: CityStatus value - city has changed hands */
       fc_strlcat(buf, _("Transferred"), bufsz);
+      break;
+    case CITYS_CAPITALCONNECTED:
+      fc_strlcat(buf, _("CapitalConnected"), bufsz);
       break;
     case CITYS_LAST:
       fc_assert(psource->value.citystatus != CITYS_LAST);
@@ -8196,7 +8751,7 @@ universal_fulfills_requirement(const struct requirement *preq,
 /**********************************************************************//**
   Will the universal 'source' fulfill the requirements in the list?
   If 'check_necessary' is FALSE: are there no requirements that 'source'
-    would actively prevent the fulfilment of?
+    would actively prevent the fulfillment of?
   If 'check_necessary' is TRUE: does 'source' help the requirements to be
     fulfilled? (NB 'source' might not be the only source of its type that
     would be sufficient; for instance, if 'source' is a specific terrain
@@ -8289,6 +8844,9 @@ static enum req_item_found government_found(const struct requirement *preq,
   if (preq->source.kind == VUT_GOVERNMENT) {
     return preq->source.value.govern == source->value.govern ? ITF_YES
                                                              : ITF_NO;
+  } else if (preq->source.kind == VUT_GOVFLAG) {
+    return BV_ISSET(source->value.govern->flags, preq->source.value.govflag)
+      ? ITF_YES : ITF_NO;
   }
 
   return ITF_NOT_APPLICABLE;
@@ -8468,6 +9026,8 @@ static enum req_item_found city_tile_found(const struct requirement *preq,
 
 /**********************************************************************//**
   Find if an extra type fulfills a requirement
+
+  TODO: Handle simple VUT_TILEDEF cases.
 **************************************************************************/
 static enum req_item_found extra_type_found(const struct requirement *preq,
                                             const struct universal *source)

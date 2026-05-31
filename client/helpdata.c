@@ -215,6 +215,46 @@ static bool insert_generated_text(char *outbuf, size_t outlen, const char *name)
     int clean_time = -1, pillage_time = -1;
     bool terrain_independent_extras = FALSE;
 
+    /* Special handling for transform.
+     * Transforming from a land to ocean, or from ocean to land, may require
+     * a number of adjacent tiles of the right terrain class. If so,
+     * we provide that bit of info.
+     * The terrain.ruleset file may include a transform from a land to
+     * ocean, or from ocean to land, which then is not possible because
+     * the value of land_channel_requirement or ocean_reclaim_requirement
+     * prevents it. 101 is the value that prevents it. */
+    bool can_transform_water2land =
+         (terrain_control.ocean_reclaim_requirement_pct < 101);
+    bool can_transform_land2water =
+         (terrain_control.land_channel_requirement_pct < 101);
+    int num_adj_tiles = wld.map.num_valid_dirs;
+    int num_land_tiles_needed =
+        ceil((terrain_control.ocean_reclaim_requirement_pct/100.0) *
+              num_adj_tiles);
+    int num_water_tiles_needed =
+        ceil((terrain_control.land_channel_requirement_pct/100.0) *
+              num_adj_tiles);
+
+    if (can_transform_water2land && num_land_tiles_needed > 0) {
+      cat_snprintf(outbuf, outlen,
+          PL_("To transform a water tile to a land tile, the water tile "
+              "must have %d adjacent land tile.\n",
+              "To transform a water tile to a land tile, the water tile "
+              "must have %d adjacent land tiles.\n",
+              num_land_tiles_needed),
+          num_land_tiles_needed);
+    }
+    if (can_transform_land2water && num_water_tiles_needed > 0) {
+      cat_snprintf(outbuf, outlen,
+          PL_("To transform a land tile to a water tile, the land tile "
+              "must have %d adjacent water tile.\n",
+              "To transform a land tile to a water tile, the land tile "
+              "must have %d adjacent water tiles.\n",
+              num_water_tiles_needed),
+          num_water_tiles_needed);
+    }
+    CATLSTR(outbuf, outlen, "\n");
+
     CATLSTR(outbuf, outlen,
             /* TRANS: Header for fixed-width terrain alteration table.
              * TRANS: Translators cannot change column widths :( */
@@ -253,6 +293,24 @@ static bool insert_generated_text(char *outbuf, size_t outlen, const char *name)
                                             NULL, &for_terr)) ? ""
           : terrain_name_translation(pterrain->transform_result);
 
+        /* More special handling for transform.
+         * Check if it is really possible. */
+        if (strcmp(transform_result, "") != 0
+            && pterrain->transform_result != T_NONE) {
+          enum terrain_class ter_class =
+               terrain_type_terrain_class(pterrain);
+          enum terrain_class trans_ter_class =
+               terrain_type_terrain_class(pterrain->transform_result);
+          if (!can_transform_water2land
+              && ter_class == TC_OCEAN && trans_ter_class == TC_LAND) {
+            transform_result = "";
+          }
+          if (!can_transform_land2water
+              && ter_class == TC_LAND && trans_ter_class == TC_OCEAN) {
+            transform_result = "";
+          }
+        }
+
         /* Use get_internal_string_length() for correct alignment with
          * multibyte character encodings */
         tslen = 12 - (int)get_internal_string_length(terrain);
@@ -268,7 +326,7 @@ static bool insert_generated_text(char *outbuf, size_t outlen, const char *name)
             (pterrain->plant_result == T_NONE) ? "-" : plant_time,
             plant_result,
             MAX(0, pslen), "",
-            (pterrain->transform_result == T_NONE) ? "-" : transform_time,
+            (!strcmp(transform_result, "")) ? "-" : transform_time,
             transform_result);
 
         if (clean_time != 0) {
@@ -672,7 +730,7 @@ static void insert_allows(struct universal *psource,
 static struct help_item *new_help_item(int type)
 {
   struct help_item *pitem;
-  
+
   pitem = fc_malloc(sizeof(struct help_item));
   pitem->topic = NULL;
   pitem->text = NULL;
@@ -1201,9 +1259,9 @@ void boot_help_texts(void)
           continue;
         }
       }
-      
+
       /* It wasn't a "generate" node: */
-      
+
       pitem = new_help_item(HELP_TEXT);
       pitem->topic = fc_strdup(Q_(secfile_lookup_str(sf, "%s.name",
                                                      sec_name)));
@@ -1265,7 +1323,7 @@ int num_help_items(void)
 const struct help_item *get_help_item(int pos)
 {
   int size;
-  
+
   check_help_nodes_init();
   size = help_list_size(help_nodes);
   if (pos < 0 || pos > size) {
@@ -1308,7 +1366,7 @@ get_help_item_spec(const char *name, enum help_page_type htype, int *pos)
     idx++;
   }
   help_list_iterate_end;
-  
+
   if (!pitem) {
     idx = -1;
     vitem.topic = vtopic;
@@ -1350,7 +1408,7 @@ void help_iter_start(void)
 const struct help_item *help_iter_next(void)
 {
   const struct help_item *pitem;
-  
+
   check_help_nodes_init();
   pitem = help_list_link_data(help_nodes_iterator);
   if (pitem) {
@@ -1899,13 +1957,6 @@ void helptext_unitclass(struct unit_class *pclass, char *buf, size_t bufsz)
     CATLSTR(buf, bufsz, _("  %s Slowed down while damaged.\n"), BULLET);
   }
 
-  if (uclass_has_flag(pclass, UCF_UNREACHABLE)) {
-    CATLSTR(buf, bufsz,
-            /* TRANS: indented unit class property, preserve leading spaces */
-	    _("  %s Is unreachable. Most units cannot attack this one.\n"),
-            BULLET);
-  }
-
   if (uclass_has_flag(pclass, UCF_DOESNT_OCCUPY_TILE)) {
     CATLSTR(buf, bufsz,
             /* TRANS: Indented unit class property, preserve leading spaces */
@@ -1988,12 +2039,17 @@ char *helptext_unit(char *buf, size_t bufsz, struct player *pplayer,
                    BULLET, bonus);
     }
   }
-  if (uclass_has_flag(pclass, UCF_UNREACHABLE)
-      && utype_has_flag(utype, UTYF_NEVER_PROTECTS)) {
+  if (uclass_has_flag(pclass, UCF_UNREACHABLE)) {
     CATLSTR(buf, bufsz,
-            /* TRANS: Indented twice; preserve leading spaces */
-            _("    %s Doesn't prevent enemy units from attacking other "
-              "units on its tile.\n"), BULLET);
+            /* TRANS: indented unit class property, preserve leading spaces */
+	    _("  %s Is unreachable. Most units cannot attack this one.\n"),
+            BULLET);
+    if (utype_has_flag(utype, UTYF_NEVER_PROTECTS)) {
+      CATLSTR(buf, bufsz,
+              /* TRANS: Indented twice; preserve leading spaces */
+              _("    %s Doesn't prevent enemy units from attacking other "
+                "units on its tile.\n"), BULLET);
+    }
   }
 
   if (can_attack_non_native(utype)) {
@@ -2376,7 +2432,7 @@ char *helptext_unit(char *buf, size_t bufsz, struct player *pplayer,
   }
   if (utype_has_flag(utype, UTYF_IGTER)) {
     cat_snprintf(buf, bufsz,
-                 /* TRANS: "MP" = movement points. %s may have a 
+                 /* TRANS: "MP" = movement points. %s may have a
                   * fractional part. */
                  _("%s Ignores terrain effects (moving costs at most %s MP "
                    "per tile).\n"), BULLET,
@@ -2846,20 +2902,43 @@ char *helptext_unit(char *buf, size_t bufsz, struct player *pplayer,
                          "  %s initial population: %d.\n",
                          utype->city_size),
                      BULLET, utype->city_size);
+        if (is_super_specialist(utype->spec_type)) {
+          cat_snprintf(buf, bufsz,
+                       /* FIXME: Here we'd better have a singular specialist
+                        * but the translated name is plural by definition. */
+                       /* TRANS: * ... Great Artist(s) ... */
+                       _("  %s the city starts with a %s superspecialist.\n"),
+                       BULLET, specialist_plural_translation(utype->spec_type));
+        }
         break;
       case ACTRES_JOIN_CITY:
-        cat_snprintf(buf, bufsz,
-                     /* TRANS: the %d is population. */
-                     PL_("  %s max target size: %d.\n",
-                         "  %s max target size: %d.\n",
-                         game.info.add_to_size_limit - utype->pop_cost),
-                     BULLET, game.info.add_to_size_limit - utype->pop_cost);
-        cat_snprintf(buf, bufsz,
-                     /* TRANS: the %d is the population added. */
-                     PL_("  %s adds %d population.\n",
-                         "  %s adds %d population.\n",
-                         utype->pop_cost),
-                     BULLET, utype->pop_cost);
+        if (utype->pop_cost > 0 ){
+          cat_snprintf(buf, bufsz,
+                       /* TRANS: the %d is population. */
+                       PL_("  %s max target size: %d.\n",
+                           "  %s max target size: %d.\n",
+                           game.info.add_to_size_limit - utype->pop_cost),
+                       BULLET, game.info.add_to_size_limit - utype->pop_cost);
+          cat_snprintf(buf, bufsz,
+                       /* TRANS: the %d is the population added. */
+                       PL_("  %s adds %d population.\n",
+                           "  %s adds %d population.\n",
+                           utype->pop_cost),
+                       BULLET, utype->pop_cost);
+        }
+        if (is_super_specialist(utype->spec_type)) {
+          cat_snprintf(buf, bufsz,
+                       /* FIXME: Here we'd better have a singular specialist
+                        * but the translated name is plural by definition. */
+                       /* TRANS: * ... Great Artist(s) ... */
+                       _("  %s adds a %s superspecialist to the city.\n"),
+                       BULLET, specialist_plural_translation(utype->spec_type));
+        } else if (DEFAULT_SPECIALIST != specialist_index(utype->spec_type)) {
+          cat_snprintf(buf, bufsz,
+                       /* TRANS: * ... Scientists */
+                       _("  %s adds to cities as %s.\n"),
+                       BULLET, specialist_plural_translation(utype->spec_type));
+        }
         break;
       case ACTRES_BOMBARD:
         cat_snprintf(buf, bufsz,
@@ -3377,7 +3456,7 @@ void helptext_advance(char *buf, size_t bufsz, struct player *pplayer,
 
   {
     int j;
-    
+
     for (j = 0; j < MAX_NUM_TECH_LIST; j++) {
       if (game.rgame.global_init_techs[j] == A_LAST) {
         break;
@@ -4304,6 +4383,11 @@ void helptext_specialist(char *buf, size_t bufsz, struct player *pplayer,
       cat_snprintf(buf, bufsz, "%s\n\n", _(text));
     } strvec_iterate_end;
   }
+  if (is_super_specialist(pspec)) {
+    cat_snprintf(buf, bufsz,
+                 _("Superspecialist: is not counted within city population,"
+                   "\ncan not be assigned to or from another occupation.\n"));
+  }
 
   /* Requirements for this specialist. */
   requirement_vector_iterate(&pspec->reqs, preq) {
@@ -4329,6 +4413,8 @@ void helptext_specialist(char *buf, size_t bufsz, struct player *pplayer,
 void helptext_government(char *buf, size_t bufsz, struct player *pplayer,
                          const char *user_text, struct government *gov)
 {
+  int flagid;
+  bool has_flags = FALSE;
   bool reqs = FALSE;
   struct universal source = {
     .kind = VUT_GOVERNMENT,
@@ -4342,6 +4428,22 @@ void helptext_government(char *buf, size_t bufsz, struct player *pplayer,
     strvec_iterate(gov->helptext, text) {
       cat_snprintf(buf, bufsz, "%s\n\n", _(text));
     } strvec_iterate_end;
+  }
+
+  for (flagid = GOVF_USER_FLAG_1; flagid <= GOVF_LAST_USER_FLAG; flagid++) {
+    if (government_has_flag(gov, flagid)) {
+      const char *helptxt = gov_flag_helptxt(flagid);
+
+      if (helptxt != nullptr) {
+        CATLSTR(buf, bufsz, "%s %s\n", BULLET, _(helptxt));
+
+        has_flags = TRUE;
+      }
+    }
+  }
+
+  if (has_flags) {
+    fc_strlcat(buf, "\n", bufsz);
   }
 
   /* Add requirement text for government itself */
@@ -4441,13 +4543,14 @@ void helptext_government(char *buf, size_t bufsz, struct player *pplayer,
        * is sufficient reason to list it in that gov's help.
        * Guard accesses to these with 'playerwide' or 'world_value_valid'. */
       int world_value = -999, net_value = -999;
+
       if (world_value_valid) {
         /* Get government-independent world value of effect if the extra
          * requirements were simple enough. */
         struct output_type *potype =
           output_type != O_LAST ? get_output_type(output_type) : NULL;
 
-        world_value = 
+        world_value =
           get_target_bonus_effects(NULL,
                                    &(const struct req_context) {
                                      .unittype = unittype,
@@ -4463,7 +4566,7 @@ void helptext_government(char *buf, size_t bufsz, struct player *pplayer,
          * output types. Generate lists for that. */
         bool harvested_only = TRUE; /* Consider only output types from fields */
 
-        if (peffect->type == EFT_UPKEEP_FACTOR
+        if (peffect->type == EFT_UPKEEP_PCT
             || peffect->type == EFT_UNIT_UPKEEP_FREE_PER_CITY
             || peffect->type == EFT_OUTPUT_BONUS
             || peffect->type == EFT_OUTPUT_BONUS_2) {
@@ -4561,7 +4664,7 @@ void helptext_government(char *buf, size_t bufsz, struct player *pplayer,
                        BULLET, peffect->value);
         }
         break;
-      case EFT_UPKEEP_FACTOR:
+      case EFT_UPKEEP_PCT:
         if (world_value_valid && !unittype) {
           if (net_value == 0) {
             if (output_type != O_LAST) {
@@ -4577,6 +4680,7 @@ void helptext_government(char *buf, size_t bufsz, struct player *pplayer,
             }
           } else if (net_value != world_value) {
             double ratio = (double)net_value / world_value;
+
             if (output_type != O_LAST) {
               cat_snprintf(buf, bufsz,
                            /* TRANS: %s is the output type, like 'shield'
@@ -5116,7 +5220,7 @@ void helptext_nation(char *buf, size_t bufsz, struct nation_type *pnation,
         astr_init(&utype_names[i]);
         if (count[i] > 1) {
           /* TRANS: a unit type followed by a count. For instance,
-           * "Fighter (2)" means two Fighters. Count is never 1. 
+           * "Fighter (2)" means two Fighters. Count is never 1.
            * Used in a list. */
           astr_set(&utype_names[i], _("%s (%d)"),
                    utype_name_translation(utypes[i]), count[i]);

@@ -265,7 +265,16 @@ void base_map_distance_vector(int *dx, int *dy,
 void map_distance_vector(int *dx, int *dy, const struct tile *ptile0,
                          const struct tile *ptile1);
 int map_num_tiles(void);
-#define map_size_checked()  MAX(map_num_tiles() / 1000, 1)
+
+/************************************************************************//**
+  Return always-sane size of the map.
+****************************************************************************/
+static inline int map_size_checked(void)
+{
+  int real = map_num_tiles() / 1000;
+
+  return MAX(real, 1);
+}
 
 struct tile *rand_map_pos(const struct civ_map *nmap);
 struct tile *rand_map_pos_filtered(const struct civ_map *nmap, void *data,
@@ -283,10 +292,10 @@ int tile_move_cost_ptrs(const struct civ_map *nmap,
                         const struct player *pplayer,
                         const struct tile *t1, const struct tile *t2);
 
-/***************************************************************
+/************************************************************************//**
   The cost to move punit from where it is to tile x,y.
   It is assumed the move is a valid one, e.g. the tiles are adjacent.
-***************************************************************/
+****************************************************************************/
 static inline int map_move_cost_unit(const struct civ_map *nmap,
                                      struct unit *punit,
                                      const struct tile *ptile)
@@ -296,9 +305,9 @@ static inline int map_move_cost_unit(const struct civ_map *nmap,
                              unit_tile(punit), ptile);
 }
 
-/***************************************************************
+/************************************************************************//**
   Move cost between two tiles
-***************************************************************/
+****************************************************************************/
 static inline int map_move_cost(const struct civ_map *nmap,
                                 const struct player *pplayer,
                                 const struct unit_type *punittype,
@@ -628,13 +637,13 @@ extern const int DIR_DY[8];
 int map_signed_latitude(const struct tile *ptile);
 
 /* Used for network protocol; do not change. */
-#define MAP_TILE_OWNER_NULL      MAX_UINT8
+#define MAP_TILE_OWNER_NULL      MAX_UINT16
 
 #define MAP_DEFAULT_HUTS         15
 #define MAP_MIN_HUTS             0
 #define MAP_MAX_HUTS             500
 
-#define MAP_DEFAULT_ANIMALS      20
+#define MAP_DEFAULT_ANIMALS      15
 #define MAP_MIN_ANIMALS          0
 #define MAP_MAX_ANIMALS          500
 
@@ -731,6 +740,9 @@ moves. Includes MAP_MAX_LINEAR_SIZE because a map can be non wrapping. */
  * elements defined above.
  */
 
+/************************************************************************//**
+  Convert map position to tile index.
+****************************************************************************/
 static inline int map_pos_to_index(struct civ_map *nmap, int map_x, int map_y)
 {
   /* Note: writing this as a macro is hard; it needs temp variables. */
@@ -738,28 +750,37 @@ static inline int map_pos_to_index(struct civ_map *nmap, int map_x, int map_y)
 
   CHECK_MAP_POS(map_x, map_y);
   MAP_TO_NATIVE_POS(&nat_x, &nat_y, map_x, map_y);
+
   return native_pos_to_index(nat_x, nat_y);
 }
 
+/************************************************************************//**
+  Convert tile index to x-coordinate of map position.
+****************************************************************************/
 static inline int index_to_map_pos_x(int mindex)
 {
   /* Note: writing this as a macro is hard; it needs temp variables. */
   int map_x, map_y;
 
   index_to_map_pos(&map_x, &map_y, mindex);
+
   return map_x;
 }
 
+/************************************************************************//**
+  Convert tile index to y-coordinate of map position.
+****************************************************************************/
 static inline int index_to_map_pos_y(int mindex)
 {
   /* Note: writing this as a macro is hard; it needs temp variables. */
   int map_x, map_y;
 
   index_to_map_pos(&map_x, &map_y, mindex);
+
   return map_y;
 }
 
-/****************************************************************************
+/************************************************************************//**
   A "border position" is any map position that _may have_ positions within
   real map distance dist that are non-normal. To see its correctness,
   consider the case where dist is 1 or 0.

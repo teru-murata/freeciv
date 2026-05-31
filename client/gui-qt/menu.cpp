@@ -34,9 +34,11 @@
 #include "goto.h"
 #include "name_translation.h"
 #include "road.h"
+#include "specialist.h"
 #include "unit.h"
 
 // client
+#include "audio.h"
 #include "connectdlg_common.h"
 #include "control.h"
 #include "helpdata.h"
@@ -601,6 +603,7 @@ void gov_menu::create() {
   gov_count = government_count();
   actions.reserve(gov_count + 1);
   action = addAction(_("Revolution..."));
+  action->setShortcut(QKeySequence(tr("ctrl+shift+g")));
   connect(action, &QAction::triggered, this, &gov_menu::revolution);
   actions.append(action);
 
@@ -791,6 +794,12 @@ void go_act_menu::create()
                             extra_number(pextra),
                             extra_name_translation(pextra));
           } extra_type_iterate_end;
+          break;
+        case ASTK_SPECIALIST:
+          specialist_type_iterate(spc) {
+            CREATE_SUB_ITEM(sub_target_menu, act_id, spc,
+                            specialist_plural_translation(specialist_by_number(spc)));
+          } specialist_type_iterate_end;
           break;
         case ASTK_NONE:
           // Should not be here.
@@ -997,6 +1006,7 @@ void mr_menu::setup_menus()
   act = sub_menu->addAction(_("Save Options on Exit"));
   act->setCheckable(true);
   act->setChecked(gui_options.save_options_on_exit);
+  connect(act, &QAction::triggered, this, &mr_menu::save_options_exit);
   main_menu->addSeparator();
   act = main_menu->addAction(_("Save Game"));
   act->setShortcut(QKeySequence(tr("Ctrl+s")));
@@ -1009,6 +1019,15 @@ void mr_menu::setup_menus()
   connect(act, &QAction::triggered, this, &mr_menu::save_game_as);
   act = main_menu->addAction(_("Save Map to Image"));
   connect(act, &QAction::triggered, this, &mr_menu::save_image);
+  main_menu->addSeparator();
+  act = main_menu->addAction(_("Volume Up"));
+  menu_list.insert(AUDIO, act);
+  act->setShortcut(QKeySequence(tr(">")));
+  connect(act, &QAction::triggered, this, &mr_menu::volume_up);
+  act = main_menu->addAction(_("Volume Down"));
+  menu_list.insert(AUDIO, act);
+  act->setShortcut(QKeySequence(tr("<")));
+  connect(act, &QAction::triggered, this, &mr_menu::volume_down);
   main_menu->addSeparator();
   act = main_menu->addAction(_("Leave game"));
   act->setIcon(style()->standardIcon(QStyle::SP_DialogDiscardButton));
@@ -1074,6 +1093,7 @@ void mr_menu::setup_menus()
   scale_fonts_status->setChecked(true);
   main_menu->addSeparator();
   act = main_menu->addAction(_("City Outlines"));
+  act->setShortcut(QKeySequence(tr("ctrl+y")));
   act->setCheckable(true);
   act->setChecked(gui_options.draw_city_outlines);
   connect(act, &QAction::triggered, this, &mr_menu::slot_city_outlines);
@@ -1143,7 +1163,7 @@ void mr_menu::setup_menus()
   // Select Menu
   main_menu = this->addMenu(_("Select"));
   act = main_menu->addAction(_("Single Unit (Unselect Others)"));
-  act->setShortcut(QKeySequence(tr("shift+z")));
+  act->setShortcut(QKeySequence(tr("z")));
   menu_list.insert(STANDARD, act);
   connect(act, &QAction::triggered, this, &mr_menu::slot_select_one);
   act = main_menu->addAction(_("All On Tile"));
@@ -1402,10 +1422,10 @@ void mr_menu::setup_menus()
   connect(act, &QAction::triggered, this, &mr_menu::slot_autocaravan);
   act->setShortcut(QKeySequence(tr("ctrl+j")));
   act = multiplayer_menu->addAction(_("Set/Unset rally point"));
-  act->setShortcut(QKeySequence(tr("shift+s")));
+  act->setShortcut(QKeySequence(tr("shift+ctrl+r")));
   connect(act, &QAction::triggered, this, &mr_menu::slot_rally);
   act = multiplayer_menu->addAction(_("Quick Airlift"));
-  act->setShortcut(QKeySequence(tr("ctrl+y")));
+  act->setShortcut(QKeySequence(tr("shift+ctrl+y")));
   connect(act, &QAction::triggered, this, &mr_menu::slot_quickairlift);
   airlift_type = new QActionGroup(this);
   airlift_menu = multiplayer_menu->addMenu(_("Unit type for quickairlifting"));
@@ -1524,6 +1544,7 @@ void mr_menu::setup_menus()
   // Civilization menu
   main_menu = this->addMenu(_("Civilization"));
   act = main_menu->addAction(_("Tax Rates..."));
+  act->setShortcut(QKeySequence(tr("ctrl+t")));
   menu_list.insert(NOT_4_OBS, act);
   connect(act, &QAction::triggered, this, &mr_menu::slot_popup_tax_rates);
   main_menu->addSeparator();
@@ -1693,9 +1714,9 @@ void mr_menu::setup_menus()
     slot_help(HELP_GOVERNMENT_ITEM);
   });
 
-  act = main_menu->addAction(Q_(HELP_ECONOMY_ITEM));
+  act = main_menu->addAction(Q_(HELP_MULTIPLIER_ITEM));
   QObject::connect(act, &QAction::triggered, [this]() {
-    slot_help(HELP_ECONOMY_ITEM);
+    slot_help(HELP_MULTIPLIER_ITEM);
   });
 
   act = main_menu->addAction(Q_(HELP_DIPLOMACY_ITEM));
@@ -1713,27 +1734,38 @@ void mr_menu::setup_menus()
     slot_help(HELP_SPACE_RACE_ITEM);
   });
 
-  act = main_menu->addAction(Q_(HELP_IMPROVEMENTS_ITEM));
-  QObject::connect(act, &QAction::triggered, [this]() {
-    slot_help(HELP_IMPROVEMENTS_ITEM);
-  });
-
   act = main_menu->addAction(Q_(HELP_RULESET_ITEM));
+#ifdef __APPLE__
+  // only needed on Mac, prevents qt from moving the menu item
+  act->setMenuRole(QAction::NoRole);
+#endif // __APPLE__
   QObject::connect(act, &QAction::triggered, [this]() {
     slot_help(HELP_RULESET_ITEM);
   });
 
   act = main_menu->addAction(Q_(HELP_TILESET_ITEM));
+#ifdef __APPLE__
+  // only needed on Mac, prevents qt from moving the menu item
+  act->setMenuRole(QAction::NoRole);
+#endif // __APPLE__
   QObject::connect(act, &QAction::triggered, [this]() {
     slot_help(HELP_TILESET_ITEM);
   });
 
   act = main_menu->addAction(Q_(HELP_MUSICSET_ITEM));
+#ifdef __APPLE__
+  // only needed on Mac, prevents qt from moving the menu item
+  act->setMenuRole(QAction::NoRole);
+#endif // __APPLE__
   QObject::connect(act, &QAction::triggered, [this]() {
     slot_help(HELP_MUSICSET_ITEM);
   });
 
   act = main_menu->addAction(Q_(HELP_NATIONS_ITEM));
+#ifdef __APPLE__
+  // only needed on Mac, prevents qt from moving the menu item
+  act->setMenuRole(QAction::NoRole);
+#endif // __APPLE__
   QObject::connect(act, &QAction::triggered, [this]() {
     slot_help(HELP_NATIONS_ITEM);
   });
@@ -1778,6 +1810,10 @@ void mr_menu::setup_menus()
   });
 
   act = main_menu->addAction(Q_(HELP_ABOUT_ITEM));
+#ifdef __APPLE__
+  // only needed on Mac, prevents qt from moving the menu item
+  act->setMenuRole(QAction::NoRole);
+#endif // __APPLE__
   QObject::connect(act, &QAction::triggered, [this]() {
     slot_help(HELP_ABOUT_ITEM);
   });
@@ -1944,11 +1980,11 @@ void mr_menu::update_airlift_menu()
   unit_type_iterate(utype) {
     utype_id = utype_index(utype);
 
-    if (!can_player_build_unit_now(pplayer, utype)
+    if (!can_player_build_unit_now(pplayer, utype, RPT_CERTAIN)
         || !utype_can_do_action(utype, ACTION_AIRLIFT)) {
       continue;
     }
-    if (!can_player_build_unit_now(pplayer, utype)
+    if (!can_player_build_unit_now(pplayer, utype, RPT_CERTAIN)
         && !has_player_unit_type(utype_id)) {
       continue;
     }
@@ -2135,6 +2171,9 @@ void mr_menu::menus_sensitive()
         } else {
           i.value()->setText(QString(_("Top Cities")));
         }
+        break;
+      case AUDIO:
+        i.value()->setEnabled(!audio_is_dummy_plugin());
         break;
       default:
         break;
@@ -3780,6 +3819,14 @@ void mr_menu::save_options_now()
 }
 
 /**********************************************************************//**
+  Menu Save Options On Exit
+**************************************************************************/
+void mr_menu::save_options_exit()
+{
+  gui_options.save_options_on_exit = !gui_options.save_options_on_exit;
+}
+
+/**********************************************************************//**
   Invoke popup for quitting game
 **************************************************************************/
 void mr_menu::quit_game()
@@ -3888,6 +3935,7 @@ void mr_menu::back_to_menu()
 
     connect(ask, &hud_message_box::accepted, [=]() {
       if (client.conn.used) {
+        gui()->infotab->msgwdg->clr();
         disconnect_from_server(TRUE);
       }
     });
@@ -3895,6 +3943,30 @@ void mr_menu::back_to_menu()
   } else {
     disconnect_from_server(TRUE);
   }
+}
+
+/**********************************************************************//**
+  Menu item Volume Up
+**************************************************************************/
+void mr_menu::volume_up()
+{
+  struct option *poption = optset_option_by_name(client_optset, "sound_effects_volume");
+
+  gui_options.sound_effects_volume += 10;
+  gui_options.sound_effects_volume = CLIP(0, gui_options.sound_effects_volume, 100);
+  option_changed(poption);
+}
+
+/**********************************************************************//**
+  Menu item Volume Down
+**************************************************************************/
+void mr_menu::volume_down()
+{
+  struct option *poption = optset_option_by_name(client_optset, "sound_effects_volume");
+
+  gui_options.sound_effects_volume -= 10;
+  gui_options.sound_effects_volume = CLIP(0, gui_options.sound_effects_volume, 100);
+  option_changed(poption);
 }
 
 /**********************************************************************//**

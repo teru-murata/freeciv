@@ -296,6 +296,8 @@ struct client_options gui_options = {
   .gui_gtk3_22_citydlg_ysize = GUI_GTK3_22_CITYDLG_DEFAULT_YSIZE,
   .gui_gtk3_22_helpdlg_xsize = GUI_GTK3_22_HELPDLG_DEFAULT_XSIZE,
   .gui_gtk3_22_helpdlg_ysize = GUI_GTK3_22_HELPDLG_DEFAULT_YSIZE,
+  .gui_gtk3_22_optionsdlg_xsize = GUI_GTK3_22_OPTIONSDLG_DEFAULT_XSIZE,
+  .gui_gtk3_22_optionsdlg_ysize = GUI_GTK3_22_OPTIONSDLG_DEFAULT_YSIZE,
   .gui_gtk3_22_popup_tech_help = GUI_POPUP_TECH_HELP_RULESET,
   .gui_gtk3_22_governor_range_min = -20,
   .gui_gtk3_22_governor_range_max = 20,
@@ -333,6 +335,8 @@ struct client_options gui_options = {
   .gui_gtk4_citydlg_ysize = GUI_GTK4_CITYDLG_DEFAULT_YSIZE,
   .gui_gtk4_helpdlg_xsize = GUI_GTK4_HELPDLG_DEFAULT_XSIZE,
   .gui_gtk4_helpdlg_ysize = GUI_GTK4_HELPDLG_DEFAULT_YSIZE,
+  .gui_gtk4_optionsdlg_ysize = GUI_GTK4_OPTIONSDLG_DEFAULT_YSIZE,
+  .gui_gtk4_optionsdlg_xsize = GUI_GTK4_OPTIONSDLG_DEFAULT_XSIZE,
   .gui_gtk4_popup_tech_help = GUI_POPUP_TECH_HELP_RULESET,
   .gui_gtk4_governor_range_min = -20,
   .gui_gtk4_governor_range_max = 20,
@@ -370,6 +374,8 @@ struct client_options gui_options = {
   .gui_gtk5_citydlg_ysize = GUI_GTK5_CITYDLG_DEFAULT_YSIZE,
   .gui_gtk5_helpdlg_xsize = GUI_GTK5_HELPDLG_DEFAULT_XSIZE,
   .gui_gtk5_helpdlg_ysize = GUI_GTK5_HELPDLG_DEFAULT_YSIZE,
+  .gui_gtk5_optionsdlg_xsize = GUI_GTK5_OPTIONSDLG_DEFAULT_XSIZE,
+  .gui_gtk5_optionsdlg_ysize = GUI_GTK5_OPTIONSDLG_DEFAULT_YSIZE,
   .gui_gtk5_popup_tech_help = GUI_POPUP_TECH_HELP_RULESET,
   .gui_gtk5_governor_range_min = -20,
   .gui_gtk5_governor_range_max = 20,
@@ -442,6 +448,9 @@ struct client_options gui_options = {
 static bool options_fully_initialized = FALSE;
 
 static int sync_serial = 0;
+static int reply_serial = 0;
+static bool queue_save = FALSE;
+static option_save_log_callback queued_cb;
 
 static const struct strvec *get_mapimg_format_list(const struct option *poption);
 
@@ -746,7 +755,7 @@ struct option *option_next(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the option to its default value.  Returns TRUE if the option changed.
+  Set the option to its default value. Returns TRUE if the option changed.
 ****************************************************************************/
 bool option_reset(struct option *poption)
 {
@@ -1955,7 +1964,7 @@ static struct client_option client_options[] = {
   GEN_STR_OPTION(default_metaserver,
                  N_("Metaserver"),
                  N_("The metaserver is a host that the client contacts to "
-                    "find out about games on the internet.  Don't change "
+                    "find out about games on the internet. Don't change "
                     "this from its default value unless you know what "
                     "you're doing."),
                  COC_NETWORK, GUI_STUB, DEFAULT_METASERVER_OPTION, NULL, 0),
@@ -2002,8 +2011,8 @@ static struct client_option client_options[] = {
   GEN_STR_LIST_OPTION(default_sound_plugin_name,
                       N_("Sound plugin"),
                       N_("If you have a problem with sound, try changing "
-                         "the sound plugin.  The new plugin won't take "
-                         "effect until you restart Freeciv.  Changing this "
+                         "the sound plugin. The new plugin won't take "
+                         "effect until you restart Freeciv. Changing this "
                          "is the same as using the -P command-line option."),
                       COC_SOUND, GUI_STUB, NULL, get_soundplugin_list, NULL, 0),
   GEN_STR_OPTION(default_chat_logfile,
@@ -2185,7 +2194,7 @@ static struct client_option client_options[] = {
                   FALSE, view_option_changed_callback),
   GEN_BOOL_OPTION(draw_unit_shields, N_("Draw shield graphics for units"),
                   N_("Setting this option will draw a shield icon "
-                     "as the flags on units.  If unset, the full flag will "
+                     "as the flags on units. If unset, the full flag will "
                      "be drawn."),
                   COC_GRAPHICS, GUI_STUB, TRUE, view_option_changed_callback),
   GEN_BOOL_OPTION(draw_unit_stack_size, N_("Draw size of the unit stacks"),
@@ -2224,27 +2233,27 @@ static struct client_option client_options[] = {
                   view_option_changed_callback),
   GEN_BOOL_OPTION(sound_bell_at_new_turn, N_("Sound bell at new turn"),
                   N_("Set this option to have a \"bell\" event be generated "
-                     "at the start of a new turn.  You can control the "
+                     "at the start of a new turn. You can control the "
                      "behavior of the \"bell\" event by editing the message "
                      "options."),
                   COC_SOUND, GUI_STUB, FALSE, NULL),
   GEN_INT_OPTION(smooth_move_unit_msec,
                  N_("Unit movement animation time (milliseconds)"),
                  N_("This option controls how long unit \"animation\" takes "
-                    "when a unit moves on the map view.  Set it to 0 to "
+                    "when a unit moves on the map view. Set it to 0 to "
                     "disable animation entirely."),
                  COC_GRAPHICS, GUI_STUB, 30, 0, 2000, NULL),
   GEN_INT_OPTION(smooth_center_slide_msec,
                  N_("Mapview recentering time (milliseconds)"),
                  N_("When the map view is recentered, it will slide "
-                    "smoothly over the map to its new position.  This "
-                    "option controls how long this slide lasts.  Set it to "
+                    "smoothly over the map to its new position. This "
+                    "option controls how long this slide lasts. Set it to "
                     "0 to disable mapview sliding entirely."),
                  COC_GRAPHICS, GUI_STUB, 200, 0, 5000, NULL),
   GEN_INT_OPTION(smooth_combat_step_msec,
                  N_("Combat animation step time (milliseconds)"),
                  N_("This option controls the speed of combat animation "
-                    "between units on the mapview.  Set it to 0 to disable "
+                    "between units on the mapview. Set it to 0 to disable "
                     "animation entirely."),
                  COC_GRAPHICS, GUI_STUB, 10, 0, 100, NULL),
   GEN_BOOL_OPTION(reqtree_show_icons,
@@ -2266,7 +2275,7 @@ static struct client_option client_options[] = {
                     N_("Color to highlight your player/user name"),
                     N_("If set, your player and user name in the new chat "
                        "messages will be highlighted using this color as "
-                       "background.  If not set, it will just not highlight "
+                       "background. If not set, it will just not highlight "
                        "anything."),
                     COC_GRAPHICS, GUI_STUB, "#000000", "#FFFF00", NULL),
   GEN_BOOL_OPTION(ai_manual_turn_done, N_("Manual Turn Done in AI mode"),
@@ -2284,7 +2293,7 @@ static struct client_option client_options[] = {
                   COC_INTERFACE, GUI_STUB, TRUE, NULL),
   GEN_BOOL_OPTION(auto_center_on_combat, N_("Auto center on combat"),
                   N_("Set this option to have any combat be centered "
-                     "automatically.  Disabling this will speed up the time "
+                     "automatically. Disabling this will speed up the time "
                      "between turns but may cause you to miss combat "
                      "entirely."),
                   COC_INTERFACE, GUI_STUB, FALSE, NULL),
@@ -2305,7 +2314,7 @@ static struct client_option client_options[] = {
                   COC_INTERFACE, GUI_STUB, TRUE, NULL),
   GEN_BOOL_OPTION(goto_into_unknown, N_("Allow goto into the unknown"),
                   N_("Setting this option will make the game consider "
-                     "moving into unknown tiles.  If not, then goto routes "
+                     "moving into unknown tiles. If not, then goto routes "
                      "will detour around or be blocked by unknown tiles."),
                   COC_INTERFACE, GUI_STUB, TRUE, NULL),
   GEN_BOOL_OPTION(center_when_popup_city, N_("Center map when popup city"),
@@ -2868,6 +2877,18 @@ static struct client_option client_options[] = {
                  COC_INTERFACE, GUI_GTK3_22, GUI_GTK3_22_HELPDLG_DEFAULT_YSIZE,
                  GUI_GTK3_22_HELPDLG_MIN_YSIZE, GUI_GTK3_22_HELPDLG_MAX_YSIZE,
                  NULL),
+  GEN_INT_OPTION(gui_gtk3_22_optionsdlg_xsize,
+                 N_("Width of the options dialog"),
+                 NULL,
+                 COC_INTERFACE, GUI_GTK3_22, GUI_GTK3_22_OPTIONSDLG_DEFAULT_XSIZE,
+                 GUI_GTK3_22_OPTIONSDLG_MIN_XSIZE, GUI_GTK3_22_OPTIONSDLG_MAX_XSIZE,
+                 NULL),
+  GEN_INT_OPTION(gui_gtk3_22_optionsdlg_ysize,
+                 N_("Height of the options dialog"),
+                 NULL,
+                 COC_INTERFACE, GUI_GTK3_22, GUI_GTK3_22_OPTIONSDLG_DEFAULT_YSIZE,
+                 GUI_GTK3_22_OPTIONSDLG_MIN_YSIZE, GUI_GTK3_22_OPTIONSDLG_MAX_YSIZE,
+                 NULL),
   GEN_ENUM_OPTION(gui_gtk3_22_popup_tech_help,
                   N_("Popup tech help when gained"),
                   N_("Controls if tech help should be opened when "
@@ -3103,6 +3124,18 @@ static struct client_option client_options[] = {
                  COC_INTERFACE, GUI_GTK4, GUI_GTK4_HELPDLG_DEFAULT_YSIZE,
                  GUI_GTK4_HELPDLG_MIN_YSIZE, GUI_GTK4_HELPDLG_MAX_YSIZE,
                  NULL),
+  GEN_INT_OPTION(gui_gtk4_optionsdlg_xsize,
+                 N_("Width of the options dialog"),
+                 NULL,
+                 COC_INTERFACE, GUI_GTK4, GUI_GTK4_OPTIONSDLG_DEFAULT_XSIZE,
+                 GUI_GTK4_OPTIONSDLG_MIN_XSIZE, GUI_GTK4_OPTIONSDLG_MAX_XSIZE,
+                 NULL),
+  GEN_INT_OPTION(gui_gtk4_optionsdlg_ysize,
+                 N_("Height of the options dialog"),
+                 NULL,
+                 COC_INTERFACE, GUI_GTK4, GUI_GTK4_OPTIONSDLG_DEFAULT_YSIZE,
+                 GUI_GTK4_OPTIONSDLG_MIN_YSIZE, GUI_GTK4_OPTIONSDLG_MAX_YSIZE,
+                 NULL),
   GEN_ENUM_OPTION(gui_gtk4_popup_tech_help,
                   N_("Popup tech help when gained"),
                   N_("Controls if tech help should be opened when "
@@ -3337,6 +3370,18 @@ static struct client_option client_options[] = {
                     "dialog is saved."),
                  COC_INTERFACE, GUI_GTK5, GUI_GTK5_HELPDLG_DEFAULT_YSIZE,
                  GUI_GTK5_HELPDLG_MIN_YSIZE, GUI_GTK5_HELPDLG_MAX_YSIZE,
+                 NULL),
+  GEN_INT_OPTION(gui_gtk5_optionsdlg_xsize,
+                 N_("Width of the options dialog"),
+                 NULL,
+                 COC_INTERFACE, GUI_GTK5, GUI_GTK5_OPTIONSDLG_DEFAULT_XSIZE,
+                 GUI_GTK5_OPTIONSDLG_MIN_XSIZE, GUI_GTK5_OPTIONSDLG_MAX_XSIZE,
+                 NULL),
+  GEN_INT_OPTION(gui_gtk5_optionsdlg_ysize,
+                 N_("Height of the options dialog"),
+                 NULL,
+                 COC_INTERFACE, GUI_GTK5, GUI_GTK5_OPTIONSDLG_DEFAULT_YSIZE,
+                 GUI_GTK5_OPTIONSDLG_MIN_YSIZE, GUI_GTK5_OPTIONSDLG_MAX_YSIZE,
                  NULL),
   GEN_ENUM_OPTION(gui_gtk5_popup_tech_help,
                   N_("Popup tech help when gained"),
@@ -3782,7 +3827,7 @@ static bool client_option_bool_def(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_BOOLEAN.  Returns TRUE if
+  Set the value of this client option of type OT_BOOLEAN. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_bool_set(struct option *poption, bool val)
@@ -3830,7 +3875,7 @@ static int client_option_int_max(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_INTEGER.  Returns TRUE if
+  Set the value of this client option of type OT_INTEGER. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_int_set(struct option *poption, int val)
@@ -3875,7 +3920,7 @@ static const struct strvec *
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_STRING.  Returns TRUE if
+  Set the value of this client option of type OT_STRING. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_str_set(struct option *poption, const char *str)
@@ -3918,7 +3963,7 @@ static const struct strvec *
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_ENUM.  Returns TRUE if
+  Set the value of this client option of type OT_ENUM. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_enum_set(struct option *poption, int val)
@@ -3977,7 +4022,7 @@ static const struct strvec *
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_BITWISE.  Returns TRUE if
+  Set the value of this client option of type OT_BITWISE. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_bitwise_set(struct option *poption, unsigned val)
@@ -4032,7 +4077,7 @@ static const char *client_option_font_target(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_FONT.  Returns TRUE if
+  Set the value of this client option of type OT_FONT. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_font_set(struct option *poption, const char *font)
@@ -4065,7 +4110,7 @@ static struct ft_color client_option_color_def(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_COLOR.  Returns TRUE if
+  Set the value of this client option of type OT_COLOR. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool client_option_color_set(struct option *poption,
@@ -4119,7 +4164,7 @@ client_option_video_mode_def(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this client option of type OT_VIDEO_MODE.  Returns TRUE
+  Set the value of this client option of type OT_VIDEO_MODE. Returns TRUE
   if the value changed.
 ****************************************************************************/
 static bool client_option_video_mode_set(struct option *poption,
@@ -5087,7 +5132,7 @@ static bool server_option_bool_def(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this server option of type OT_BOOLEAN.  Returns TRUE if
+  Set the value of this server option of type OT_BOOLEAN. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool server_option_bool_set(struct option *poption, bool val)
@@ -5100,6 +5145,8 @@ static bool server_option_bool_set(struct option *poption, bool val)
 
   send_chat_printf("/set %s %s", psoption->name,
                    val ? "enabled" : "disabled");
+  dsend_packet_sync_serial(&client.conn, ++sync_serial);
+
   return TRUE;
 }
 
@@ -5136,7 +5183,7 @@ static int server_option_int_max(const struct option *poption)
 }
 
 /************************************************************************//**
-  Set the value of this server option of type OT_INTEGER.  Returns TRUE if
+  Set the value of this server option of type OT_INTEGER. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool server_option_int_set(struct option *poption, int val)
@@ -5150,6 +5197,8 @@ static bool server_option_int_set(struct option *poption, int val)
   }
 
   send_chat_printf("/set %s %d", psoption->name, val);
+  dsend_packet_sync_serial(&client.conn, ++sync_serial);
+
   return TRUE;
 }
 
@@ -5180,7 +5229,7 @@ static const struct strvec *
 }
 
 /************************************************************************//**
-  Set the value of this server option of type OT_STRING.  Returns TRUE if
+  Set the value of this server option of type OT_STRING. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool server_option_str_set(struct option *poption, const char *str)
@@ -5192,6 +5241,8 @@ static bool server_option_str_set(struct option *poption, const char *str)
   }
 
   send_chat_printf("/set %s \"%s\"", psoption->name, str);
+  dsend_packet_sync_serial(&client.conn, ++sync_serial);
+
   return TRUE;
 }
 
@@ -5222,7 +5273,7 @@ static const struct strvec *
 }
 
 /************************************************************************//**
-  Set the value of this server option of type OT_ENUM.  Returns TRUE if
+  Set the value of this server option of type OT_ENUM. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool server_option_enum_set(struct option *poption, int val)
@@ -5236,6 +5287,8 @@ static bool server_option_enum_set(struct option *poption, int val)
   }
 
   send_chat_printf("/set %s \"%s\"", psoption->name, name);
+  dsend_packet_sync_serial(&client.conn, ++sync_serial);
+
   return TRUE;
 }
 
@@ -5305,7 +5358,7 @@ static void server_option_bitwise_support_base(const struct strvec *values,
 }
 
 /************************************************************************//**
-  Set the value of this server option of type OT_BITWISE.  Returns TRUE if
+  Set the value of this server option of type OT_BITWISE. Returns TRUE if
   the value changed.
 ****************************************************************************/
 static bool server_option_bitwise_set(struct option *poption, unsigned val)
@@ -5320,6 +5373,8 @@ static bool server_option_bitwise_set(struct option *poption, unsigned val)
   server_option_bitwise_support_base(psoption->bitwise.support_names, val,
                                      name, sizeof(name));
   send_chat_printf("/set %s \"%s\"", psoption->name, name);
+  dsend_packet_sync_serial(&client.conn, ++sync_serial);
+
   return TRUE;
 }
 
@@ -5583,7 +5638,7 @@ static void save_cma_presets(struct section_file *file)
 
 /************************************************************************//**
   Returns pointer to static memory containing name of the current
-  option file.  Usually used for saving.
+  option file. Usually used for saving.
   Ie, based on FREECIV_OPT env var, and freeciv storage root dir.
   (or an OPTION_FILE_NAME define defined in fc_config.h)
   Or NULL if problem.
@@ -6142,7 +6197,7 @@ static void options_dialogs_save(struct section_file *sf)
 
 /************************************************************************//**
   This set the city and player report dialog options to the
-  current ones.  It's called when the client goes to
+  current ones. It's called when the client goes to
   C_S_DISCONNECTED state.
 ****************************************************************************/
 void options_dialogs_update(void)
@@ -6170,7 +6225,7 @@ void options_dialogs_update(void)
 }
 
 /************************************************************************//**
-  This set the city and player report dialog options.  It's called
+  This set the city and player report dialog options. It's called
   when the client goes to C_S_RUNNING state.
 ****************************************************************************/
 void options_dialogs_set(void)
@@ -6344,7 +6399,7 @@ void options_load(void)
 
   /* More backwards compatibility, for removed options that had been
    * folded into then-existing options. Here, the backwards-compatibility
-   * behaviour overrides the "destination" option. */
+   * behavior overrides the "destination" option. */
 
   /* Removed in 2.4 */
   if (!secfile_lookup_bool_default(sf, TRUE,
@@ -6386,6 +6441,37 @@ static void option_save_output_window_callback(enum log_level lvl,
 }
 
 /************************************************************************//**
+  Save the options as soon as they have been synced with the server.
+****************************************************************************/
+void queue_options_save(option_save_log_callback log_cb)
+{
+  if (reply_serial >= sync_serial) {
+    /* We've already got reply to the latest options sync request */
+    log_debug("Options save immediate (%d vs %d)", sync_serial, reply_serial);
+    desired_settable_options_update();
+    options_save(log_cb);
+  } else {
+    log_debug("Options save queued (%d vs %d)", sync_serial, reply_serial);
+    queue_save = TRUE;
+    queued_cb = log_cb;
+  }
+}
+
+/************************************************************************//**
+  Server has replied to some sync request
+****************************************************************************/
+void options_sync_reply(int serial)
+{
+  reply_serial = serial;
+
+  if (queue_save && reply_serial >= sync_serial) {
+    log_debug("Pop queued options saving.");
+    desired_settable_options_update();
+    options_save(queued_cb);
+  }
+}
+
+/************************************************************************//**
   Save all options.
 ****************************************************************************/
 void options_save(option_save_log_callback log_cb)
@@ -6394,6 +6480,8 @@ void options_save(option_save_log_callback log_cb)
   const char *name = get_current_option_file_name();
   char dir_name[2048];
   int i;
+
+  queue_save = FALSE;
 
   if (log_cb == NULL) {
     /* Default callback */

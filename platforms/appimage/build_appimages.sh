@@ -7,7 +7,7 @@
 # This script is licensed under Gnu General Public License version 2 or later.
 # See COPYING available from the same location you got this script.
 
-LINUXDEPLOY_VERSION="1-alpha-20250213-2"
+LINUXDEPLOY_VERSION="1-alpha-20251107-1"
 
 if test "$1" != "" ; then
   echo "Usage: $0"
@@ -28,32 +28,32 @@ fi
 # $3 - Client part of the AppImage name as produced by linuxdeploy
 # $4 - Extra configure options
 client_appimage() {
-  if ! mkdir "AppDir/$1" || ! mkdir "build/$1" ; then
+  if ! mkdir "AppDir/client-$1" || ! mkdir "build/client-$1" ; then
     echo "Failed to create $1 directories!" >&2
     return 1
   fi
 
-  cd "build/$1"
+  cd "build/client-$1"
   if ! meson setup -Dappimage=true -Dprefix=/usr -Ddefault_library=static -Dclients=$2 -Dfcmp=[] -Dtools=[] $4 "${SRC_ROOT}"
   then
-    echo "$1 setup with meson failed!" >&2
+    echo "client-$1 setup with meson failed!" >&2
     return 1
   fi
 
-  if ! DESTDIR="${BUILD_ROOT}/AppDir/$1" ninja install ; then
-    echo "$1 build with ninja failed!" >&2
+  if ! DESTDIR="${BUILD_ROOT}/AppDir/client-$1" ninja install ; then
+    echo "client-$1 build with ninja failed!" >&2
     return 1
   fi
 
   cd "${BUILD_ROOT}"
-  rm -f "AppDir/$1/usr/share/applications/org.freeciv.server.desktop"
-  if ! tools/linuxdeploy-x86_64.AppImage --appdir "AppDir/$1" --output appimage
+  rm -f "AppDir/client-$1/usr/share/applications/org.freeciv.server.desktop"
+  if ! tools/linuxdeploy-x86_64.AppImage --appdir "AppDir/client-$1" --output appimage
   then
-    echo "$1 image build with linuxdeploy failed!" >&2
+    echo "client-$1 image build with linuxdeploy failed!" >&2
     return 1
   fi
   if ! mv "Freeciv$3-x86_64.AppImage" "Freeciv-$1-${FCVER}-x86_64.AppImage" ; then
-    echo "$1 appimage rename failed!" >&2
+    echo "client-$1 appimage rename failed!" >&2
     return 1
   fi
 }
@@ -66,7 +66,8 @@ ruledit_appimage() {
   fi
 
   cd "build/ruledit-$1"
-  if ! meson setup -Dappimage=true -Dprefix=/usr -Ddefault_library=static -Dclients=[] -Dfcmp=[] -Dtools='ruledit' -Dqtver=$1 "${SRC_ROOT}"
+  if ! meson setup -Dappimage=true -Dprefix=/usr -Ddefault_library=static -Dclients=[] -Dfcmp=[] \
+       -Dserver=disabled -Dtools='ruledit' -Dqtver=$1 "${SRC_ROOT}"
   then
     echo "ruledit-$1 setup with meson failed!" >&2
     return 1
@@ -78,7 +79,6 @@ ruledit_appimage() {
   fi
 
   cd "${BUILD_ROOT}"
-  rm -f "AppDir/ruledit-$1/usr/share/applications/org.freeciv.server.desktop"
   if ! tools/linuxdeploy-x86_64.AppImage --appdir "AppDir/ruledit-$1" --output appimage
   then
     echo "ruledit-$1 image build with linuxdeploy failed!" >&2

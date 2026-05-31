@@ -1,7 +1,19 @@
-
 project('freeciv', ['c'],
         meson_version: '>= 0.63.0',
-        version : run_command('fc_version', check : true).stdout())
+        version : run_command('fc_version', check : true).stdout(),
+        default_options: ['warning_level=1'])
+
+if get_option('audio') == 'sdl2' and get_option('clients').contains('sdl3')
+  error('''sdl3-client and sdl2 audio cannot be enabled simultaneously.
+To build both sdl2-client and sdl3-client with audio support,
+use separate build dirs.''')
+endif
+
+if get_option('audio') == 'sdl3' and get_option('clients').contains('sdl2')
+  error('''sdl2-client and sdl3 audio cannot be enabled simultaneously.
+To build both sdl2-client and sdl3-client with audio support,
+use separate build dirs.''')
+endif
 
 c_compiler = meson.get_compiler('c')
 
@@ -23,7 +35,6 @@ c_args = [
   ]
 
 c_cpp_args = [
-  '-Wall',
   '-Wmissing-declarations',
   '-Wpointer-arith',
   '-Wcast-align',
@@ -39,7 +50,8 @@ c_cpp_args = [
 
 cpp_args = [
   '-Wno-deprecated-declarations',
-  '-fPIC'
+  '-fPIC',
+  '-Wtrailing-whitespace'
   ]
 
 foreach arg : c_args
@@ -174,6 +186,10 @@ else
   add_global_arguments('-DQT_NO_DEBUG', language : 'cpp')
 endif
 
+if get_option('buildtype') == 'release'
+  pub_conf_data.set('FREECIV_NDEBUG', 1)
+endif
+
 if host_system == 'windows'
   def_storage_dir = '~\\\\.freeciv'
 else
@@ -222,6 +238,18 @@ else
   priv_conf_data.set('LOCALEDIR', join_paths(localeprefix, get_option('localedir')))
 endif
 
+if meson.is_cross_build()
+  cross_inc_str = meson.get_external_property('cross_inc_path', '')
+  cross_inc_path = [cross_inc_str]
+  cross_lib_path = [meson.get_external_property('cross_lib_path', '')]
+  crosser = meson.get_external_property('crosser', false)
+else
+  cross_inc_str = ''
+  cross_inc_path = []
+  cross_lib_path = []
+  crosser = false
+endif
+
 server_type = get_option('server')
 
 if server_type == 'freeciv-web'
@@ -236,35 +264,56 @@ if server_type == 'disabled'
   pub_conf_data.set('FREECIV_AI_MOD_LAST', 1)
 
   priv_conf_data.set('AI_MOD_STATIC_STUB', 1)
+  priv_conf_data.set('AI_MOD_DEFAULT', '"stub"')
+  dynai_dep = []
 else
-  pub_conf_data.set('FREECIV_AI_MOD_LAST', 2)
+  aimodcount = 0
+  aisrc = []
 
-  priv_conf_data.set('AI_MOD_STATIC_CLASSIC', 1)
-  priv_conf_data.set('AI_MOD_STATIC_TEX', 1)
-endif
+  if get_option('dynaimod')
+    priv_conf_data.set('AI_MODULES', 1)
+    priv_conf_data.set('AI_MODULEDIR',
+                       '"' + join_paths(get_option('libdir'), 'fcai') + '"')
+    dynai_dep = c_compiler.find_library('ltdl', dirs: cross_lib_path)
 
-if meson.is_cross_build()
-  cross_inc_str = meson.get_external_property('cross_inc_path', '')
-  cross_inc_path = [cross_inc_str]
-  cross_lib_path = [meson.get_external_property('cross_lib_path', '')]
-  crosser = meson.get_external_property('crosser', false)
-
-  # emscripten build is always cross-build, so check it only here
-  if c_compiler.compiles(
-'''#ifndef __EMSCRIPTEN__
-  error fail
-#endif''',
-  name: 'emscripten')
-    emscripten = true
+    # Reserve slots for two dynamic modules
+    aimodcount = aimodcount + 2
   else
-    emscripten = false
+    dynai_dep = []
   endif
-else
-  cross_inc_str = ''
-  cross_inc_path = []
-  cross_lib_path = []
-  crosser = false
-  emscripten = false
+
+  if get_option('aimodules').contains('classic')
+    priv_conf_data.set('AI_MOD_STATIC_CLASSIC', 1)
+    priv_conf_data.set('AI_MOD_DEFAULT', '"classic"')
+    aimodcount = aimodcount + 1
+    aisrc = [ aisrc, 'ai/classic/classicai.c' ]
+  endif
+  if get_option('aimodules').contains('tex')
+    priv_conf_data.set('AI_MOD_STATIC_TEX', 1)
+    if aimodcount == 0
+      priv_conf_data.set('AI_MOD_DEFAULT', '"tex"')
+    endif
+    aimodcount = aimodcount + 1
+    aisrc = [ aisrc,
+              'ai/tex/texai.c',
+              'ai/tex/texaicity.c',
+              'ai/tex/texaimsg.c',
+              'ai/tex/texaiplayer.c',
+              'ai/tex/texaiworld.c' ]
+  endif
+  if get_option('aimodules').contains('stub')
+    priv_conf_data.set('AI_MOD_STATIC_STUB', 1)
+    if aimodcount == 0
+      priv_conf_data.set('AI_MOD_DEFAULT', '"stub"')
+    endif
+    aimodcount = aimodcount + 1
+    aisrc = [ aisrc, 'ai/stub/stubai.c' ]
+  endif
+
+  if aimodcount == 0
+    error('No AI modules enabled, but at least one needed')
+  endif
+  pub_conf_data.set('FREECIV_AI_MOD_LAST', aimodcount)
 endif
 
 if get_option('appimage')
@@ -662,10 +711,13 @@ int main(void) { int *var = nullptr; return 0; }''',
   pub_conf_data.set('FREECIV_HAVE_CXX_NULLPTR', 1)
 endif
 
-if emscripten
+if host_system == 'emscripten'
   icu_dep = []
   zlib_dep = []
   syslua = 'false'
+  ems_suffix = 'html'
+
+  priv_conf_data.set('ALWAYS_ROOT', 1)
 
   emscripten_use_args = [
      '-s', 'USE_ICU=1',
@@ -679,6 +731,7 @@ if emscripten
   add_global_link_arguments(
      emscripten_use_args,
      '-s', 'TOTAL_MEMORY=64MB',
+     '-sSTACK_SIZE=131072',
      language : [ 'c', 'cpp'])
 else
   zlib_dep = c_compiler.find_library('z', dirs: cross_lib_path)
@@ -688,8 +741,10 @@ else
   icu_dep = dependency('icu-uc')
   syslua = get_option('syslua')
   if syslua != 'false'
-    lua_dep_tmp = dependency('lua-5.4', 'lua-54', 'lua54', 'lua5.4', required:false)
+    lua_dep_tmp = dependency('lua-5.5', 'lua-55', 'lua55', 'lua5.5', required:false)
   endif
+
+  ems_suffix = []
 endif
 
 # Set unconditionally, as it was checked as hard requirement
@@ -740,51 +795,6 @@ int main(void) { MagickWandGenesis(); }''',
   endif
 else
   mw_dep = []
-endif
-
-if syslua != 'false' and lua_dep_tmp.found()
-  lua_inc_path = []
-  lua_sources = []
-  lua_dep = lua_dep_tmp
-elif syslua == 'true'
-  error('Syslua requested but not found.')
-else
-  lua_inc_path = 'dependencies/lua-5.4/src'
-  lua_sources = [
-    'dependencies/lua-5.4/src/lapi.c',
-    'dependencies/lua-5.4/src/lauxlib.c',
-    'dependencies/lua-5.4/src/lbaselib.c',
-    'dependencies/lua-5.4/src/lcode.c',
-    'dependencies/lua-5.4/src/lcorolib.c',
-    'dependencies/lua-5.4/src/lctype.c',
-    'dependencies/lua-5.4/src/ldblib.c',
-    'dependencies/lua-5.4/src/ldebug.c',
-    'dependencies/lua-5.4/src/ldo.c',
-    'dependencies/lua-5.4/src/ldump.c',
-    'dependencies/lua-5.4/src/lfunc.c',
-    'dependencies/lua-5.4/src/lgc.c',
-    'dependencies/lua-5.4/src/linit.c',
-    'dependencies/lua-5.4/src/liolib.c',
-    'dependencies/lua-5.4/src/llex.c',
-    'dependencies/lua-5.4/src/lmathlib.c',
-    'dependencies/lua-5.4/src/lmem.c',
-    'dependencies/lua-5.4/src/loadlib.c',
-    'dependencies/lua-5.4/src/lobject.c',
-    'dependencies/lua-5.4/src/lopcodes.c',
-    'dependencies/lua-5.4/src/loslib.c',
-    'dependencies/lua-5.4/src/lparser.c',
-    'dependencies/lua-5.4/src/lstate.c',
-    'dependencies/lua-5.4/src/lstring.c',
-    'dependencies/lua-5.4/src/lstrlib.c',
-    'dependencies/lua-5.4/src/ltable.c',
-    'dependencies/lua-5.4/src/ltablib.c',
-    'dependencies/lua-5.4/src/ltm.c',
-    'dependencies/lua-5.4/src/lundump.c',
-    'dependencies/lua-5.4/src/lutf8lib.c',
-    'dependencies/lua-5.4/src/lvm.c',
-    'dependencies/lua-5.4/src/lzio.c',
-  ]
-  lua_dep = dependency('', required:false)
 endif
 
 if c_compiler.compiles('''#include <netinet/in.h>
@@ -863,9 +873,9 @@ if get_option('audio') == 'sdl2' or get_option('clients').contains('sdl2')
   if host_system == 'windows'
     sdl2main_dep = [c_compiler.find_library('mingw32', dirs: cross_lib_path),
                     c_compiler.find_library('SDL2main', dirs: cross_lib_path),
-                    c_compiler.find_library('SDL2', dirs: cross_lib_path)]
+                    dependency('SDL2')]
   else
-    if emscripten
+    if host_system == 'emscripten'
       emscripten_sdl2_args = [
         '-s', 'USE_SDL=2'
       ]
@@ -877,6 +887,7 @@ if get_option('audio') == 'sdl2' or get_option('clients').contains('sdl2')
       if get_option('clients').contains('sdl2')
         emscripten_sdl2_args += [
           '-s', 'USE_SDL_IMAGE=2',
+          '-s', 'SDL2_IMAGE_FORMATS=["png"]',
           '-s', 'USE_SDL_TTF=2',
           '-s', 'USE_SDL_GFX=2'
         ]
@@ -886,7 +897,7 @@ if get_option('audio') == 'sdl2' or get_option('clients').contains('sdl2')
       add_global_link_arguments(emscripten_sdl2_args, language: ['c', 'cpp'])
       sdl2main_dep = []
     else
-      sdl2main_dep = [c_compiler.find_library('SDL2', dirs: cross_lib_path)]
+      sdl2main_dep = [dependency('SDL2')]
     endif
   endif
 endif
@@ -894,10 +905,9 @@ endif
 if get_option('audio') == 'sdl3' or get_option('clients').contains('sdl3')
   if host_system == 'windows'
     sdl3main_dep = [c_compiler.find_library('mingw32', dirs: cross_lib_path),
-                    c_compiler.find_library('SDL3main', dirs: cross_lib_path),
-                    c_compiler.find_library('SDL3', dirs: cross_lib_path)]
+                    dependency('sdl3')]
   else
-    if emscripten
+    if host_system == 'emscripten'
       emscripten_sdl3_args = [
         '-s', 'USE_SDL=3'
       ]
@@ -918,14 +928,14 @@ if get_option('audio') == 'sdl3' or get_option('clients').contains('sdl3')
       add_global_link_arguments(emscripten_sdl3_args, language: ['c', 'cpp'])
       sdl3main_dep = []
     else
-      sdl3main_dep = [c_compiler.find_library('SDL3', dirs: cross_lib_path)]
+      sdl3main_dep = [dependency('sdl3')]
     endif
   endif
 endif
 
 if qtver == 'qt6x'
-  qt_minver = '0x060700'
-  qt_vercheck = '6.7'
+  qt_minver = '0x060900'
+  qt_vercheck = '6.9'
   qt_modename = 'Qt6x'
   add_global_arguments('-DQT_DISABLE_DEPRECATED_BEFORE=' + qt_minver, language : 'cpp')
   priv_conf_data.set('FC_QT6X_MODE', 1)
@@ -941,16 +951,14 @@ endif
 if get_option('audio') != 'none'
   priv_conf_data.set('AUDIO_SDL', 1)
 
-  if emscripten
+  if host_system == 'emscripten'
     audio_dep = []
   elif get_option('audio') == 'sdl3'
-    audio_sdl3_dep = c_compiler.find_library('SDL3_mixer',
-                                             dirs: cross_lib_path)
+    audio_sdl3_dep = dependency('sdl3-mixer')
     audio_dep = [sdl3main_dep, audio_sdl3_dep]
     priv_conf_data.set('AUDIO_SDL3', 1)
   else
-    audio_sdl2_dep = c_compiler.find_library('SDL2_mixer',
-                                             dirs: cross_lib_path)
+    audio_sdl2_dep = dependency('SDL2_mixer')
     audio_dep = [sdl2main_dep, audio_sdl2_dep]
   endif
 
@@ -988,7 +996,7 @@ else
   gettext_dep = []
 endif
 
-if emscripten
+if host_system == 'emscripten'
   curl_dep = []
   m_dep = []
 else
@@ -996,7 +1004,7 @@ else
   m_dep = c_compiler.find_library('m', dirs: cross_lib_path)
 endif
 
-if not emscripten
+if host_system != 'emscripten'
   if c_compiler.compiles(net_incl + '''
 #include <stddef.h>
 #include <curl/curl.h>
@@ -1010,7 +1018,7 @@ int main(void) { curl_mime *mime = curl_mime_init(NULL); }''',
   endif
 endif
 
-if not emscripten
+if host_system != 'emscripten'
   sqlite3_dep = c_compiler.find_library('sqlite3', dirs: cross_lib_path)
 else
   sqlite3_dep = []
@@ -1052,7 +1060,7 @@ if get_option('fcdb').contains('odbc')
 endif
 
 if fcdb
-  if emscripten
+  if host_system == 'emscripten'
     error('FCDB not supported on emscripten builds.')
   endif
   priv_conf_data.set('HAVE_FCDB', 1)
@@ -1160,6 +1168,14 @@ gen_packets_args = get_option('gen-packets-args')
 python_exe = find_program(get_option('python'))
 sh_exe = find_program('sh')
 gzip_exe = find_program('gzip')
+
+if syslua != 'false' and lua_dep_tmp.found()
+  lua_inc_path = []
+elif syslua == 'true'
+  error('Syslua requested but not found.')
+else
+  lua_inc_path = 'dependencies/lua-5.5/src'
+endif
 
 common_inc = include_directories(cross_inc_path,
   lua_inc_path, 'dependencies/luasql/src', 'dependencies/tinycthread',
@@ -1272,15 +1288,76 @@ rs_not_broken = custom_target('rs_not_broken', output: 'rulesets_not_broken.sh',
                                         '@OUTPUT@'],
                               depends: rsloads)
 
+rs_save = custom_target('rs_save', output: 'rulesets_save.sh',
+                         command: [sh_exe,
+                                   files('tests/generate_rs_save.sh'),
+                                   '@OUTPUT@'],
+                         depends: rsloads)
+
+rs_upgrade = custom_target('rs_upgrade', output: 'rulesets_upgrade.sh',
+                           command: [sh_exe,
+                                     files('tests/generate_rs_upgrade.sh'),
+                                     '@OUTPUT@'],
+                           depends: rs_save)
+
 if host_system == 'windows'
   tinycthr_files = files('dependencies/tinycthread/fc_tinycthread.c')
 else
   tinycthr_files = files()
 endif
 
+if syslua != 'false' and lua_dep_tmp.found()
+  lua_dep = lua_dep_tmp
+  fc_lua = []
+else
+  lua_c_flags = []
+  foreach arg : ['-Wno-implicit-fallthrough', '-Wno-cast-align' ]
+    if c_compiler.has_argument(arg)
+      lua_c_flags = [ lua_c_flags, arg ]
+    endif
+  endforeach
+
+  fc_lua = static_library('fc_lua',
+    'dependencies/lua-5.5/src/lapi.c',
+    'dependencies/lua-5.5/src/lauxlib.c',
+    'dependencies/lua-5.5/src/lbaselib.c',
+    'dependencies/lua-5.5/src/lcode.c',
+    'dependencies/lua-5.5/src/lcorolib.c',
+    'dependencies/lua-5.5/src/lctype.c',
+    'dependencies/lua-5.5/src/ldblib.c',
+    'dependencies/lua-5.5/src/ldebug.c',
+    'dependencies/lua-5.5/src/ldo.c',
+    'dependencies/lua-5.5/src/ldump.c',
+    'dependencies/lua-5.5/src/lfunc.c',
+    'dependencies/lua-5.5/src/lgc.c',
+    'dependencies/lua-5.5/src/linit.c',
+    'dependencies/lua-5.5/src/liolib.c',
+    'dependencies/lua-5.5/src/llex.c',
+    'dependencies/lua-5.5/src/lmathlib.c',
+    'dependencies/lua-5.5/src/lmem.c',
+    'dependencies/lua-5.5/src/loadlib.c',
+    'dependencies/lua-5.5/src/lobject.c',
+    'dependencies/lua-5.5/src/lopcodes.c',
+    'dependencies/lua-5.5/src/loslib.c',
+    'dependencies/lua-5.5/src/lparser.c',
+    'dependencies/lua-5.5/src/lstate.c',
+    'dependencies/lua-5.5/src/lstring.c',
+    'dependencies/lua-5.5/src/lstrlib.c',
+    'dependencies/lua-5.5/src/ltable.c',
+    'dependencies/lua-5.5/src/ltablib.c',
+    'dependencies/lua-5.5/src/ltm.c',
+    'dependencies/lua-5.5/src/lundump.c',
+    'dependencies/lua-5.5/src/lutf8lib.c',
+    'dependencies/lua-5.5/src/lvm.c',
+    'dependencies/lua-5.5/src/lzio.c',
+    c_args: lua_c_flags
+  )
+
+  lua_dep = []
+endif
+
 fc_deps = static_library('fc_dependencies',
   'dependencies/cvercmp/cvercmp.c',
-  lua_sources,
   'dependencies/tolua-5.2/src/lib/tolua_event.c',
   'dependencies/tolua-5.2/src/lib/tolua_is.c',
   'dependencies/tolua-5.2/src/lib/tolua_map.c',
@@ -1289,6 +1366,7 @@ fc_deps = static_library('fc_dependencies',
   fcdb_src, tinycthr_files,
   sources: [verhdr],
   include_directories : common_inc,
+  link_with: fc_lua,
   dependencies: [ lua_dep, fcdb_dep ]
   )
 
@@ -1298,7 +1376,7 @@ else
   tolua_cmd = executable('tolua',
     'dependencies/tolua-5.2/src/bin/tolua.c',
     'dependencies/tolua-5.2/src/bin/toluabind.c',
-    include_directories : ['dependencies/lua-5.4/src',
+    include_directories : ['dependencies/lua-5.5/src',
                            'dependencies/tolua-5.2/include'],
     link_with: fc_deps,
     dependencies: m_dep,
@@ -1471,6 +1549,7 @@ common_lib = library('freeciv',
   'common/tech.c',
   'common/terrain.c',
   'common/tile.c',
+  'common/tiledef.c',
   'common/traderoutes.c',
   'common/unit.c',
   'common/unitlist.c',
@@ -1506,14 +1585,7 @@ ais = static_library('fc_ai',
 else
 
 ais = static_library('fc_ai',
-  'ai/classic/classicai.c',
-  'ai/tex/texai.c',
-  'ai/tex/texaicity.c',
-  'ai/tex/texaimsg.c',
-  'ai/tex/texaiplayer.c',
-  'ai/tex/texaiworld.c',
-  'ai/default/aiferry.c',
-  'ai/default/aiguard.c',
+  aisrc,
   'ai/default/daiair.c',
   'ai/default/daiactions.c',
   'ai/default/daicity.c',
@@ -1522,17 +1594,20 @@ ais = static_library('fc_ai',
   'ai/default/daidiplomat.c',
   'ai/default/daidomestic.c',
   'ai/default/daieffects.c',
+  'ai/default/daiferry.c',
+  'ai/default/daiguard.c',
   'ai/default/daihand.c',
   'ai/default/daihunter.c',
   'ai/default/dailog.c',
   'ai/default/daimilitary.c',
   'ai/default/daiparadrop.c',
   'ai/default/daiplayer.c',
+  'ai/default/daisanity.c',
   'ai/default/daisettler.c',
   'ai/default/daitech.c',
   'ai/default/daitools.c',
   'ai/default/daiunit.c',
-  sources: [verhdr],
+  sources: [verhdr, specenum],
   include_directories: [server_inc, include_directories('ai/default')]
   )
 
@@ -1579,6 +1654,7 @@ server_lib = static_library('fc_server',
   'server/scripting/api_server_notify.c',
   'server/scripting/script_fcdb.c',
   'server/scripting/script_server.c',
+  'server/aahand.c',
   'server/actiontools.c',
   'server/aiiface.c',
   'server/animals.c',
@@ -1622,7 +1698,7 @@ server_lib = static_library('fc_server',
   sources: [ verhdr, pack_server,
              tolua.process('server/scripting/tolua_fcdb.pkg',
                            'server/scripting/tolua_server.pkg')],
-  dependencies: lua_dep
+  dependencies: [ lua_dep, dynai_dep ]
   )
 
 endif
@@ -1632,6 +1708,7 @@ if server_type != 'disabled'
     'server/srv_entrypoint.c',
     servericon,
     include_directories: server_inc,
+    sources: [verhdr],
     link_with: [server_lib, common_lib, ais],
     dependencies: [m_dep, net_dep, readline_dep, gettext_dep, fcdb_dep,
                    mw_extra_dep],
@@ -3730,6 +3807,7 @@ install_data(
   'data/themes/gui-qt/icons/city-left.png',
   'data/themes/gui-qt/icons/city-right.png',
   'data/themes/gui-qt/icons/city-switch.png',
+  'data/themes/gui-qt/icons/clean.png',
   'data/themes/gui-qt/icons/close.png',
   'data/themes/gui-qt/icons/cmax.png',
   'data/themes/gui-qt/icons/cmin.png',
@@ -3759,7 +3837,6 @@ install_data(
   'data/themes/gui-qt/icons/paradrop.png',
   'data/themes/gui-qt/icons/plantforest.png',
   'data/themes/gui-qt/icons/plus.png',
-  'data/themes/gui-qt/icons/pollution.png',
   'data/themes/gui-qt/icons/preferences-other.png',
   'data/themes/gui-qt/icons/research.png',
   'data/themes/gui-qt/icons/resize.png',
@@ -3891,9 +3968,8 @@ sdl2_gfx_cargs = []
 sdl2_image_dep = []
 sdl2_ttf_dep = []
 
-if not emscripten
-  sdl2_gfx_dep = c_compiler.find_library('SDL2_gfx', dirs: cross_lib_path,
-                                         required: false)
+if host_system != 'emscripten'
+  sdl2_gfx_dep = dependency('SDL2_gfx', required: false)
 
   if not sdl2_gfx_dep.found()
     sdl2_gfx_src = 'dependencies/SDL2_gfx/SDL2_rotozoom.c'
@@ -3901,10 +3977,8 @@ if not emscripten
     sdl2_gfx_cargs = '-DSDL2_GFX_FROM_TREE'
   endif
 
-  sdl2_image_dep = c_compiler.find_library('SDL2_image', dirs: cross_lib_path,
-                                           required: false)
-  sdl2_ttf_dep = c_compiler.find_library('SDL2_ttf', dirs: cross_lib_path,
-                                         required: false)
+  sdl2_image_dep = dependency('SDL2_image', required: false)
+  sdl2_ttf_dep = dependency('SDL2_ttf', required: false)
 endif
 
 executable('freeciv-sdl2',
@@ -3964,6 +4038,7 @@ executable('freeciv-sdl2',
                  sdl2_image_dep, sdl2_gfx_dep, sdl2_ttf_dep,
                  net_dep, gettext_dep, mw_extra_dep],
   link_with: client_common,
+  name_suffix: ems_suffix,
   install: true,
   win_subsystem: 'windows'
   )
@@ -4031,13 +4106,11 @@ sdl3_gfx_cargs = []
 sdl3_image_dep = []
 sdl3_ttf_dep = []
 
-if not emscripten
+if host_system != 'emscripten'
   sdl3_gfx_inc = include_directories('dependencies')
 
-  sdl3_image_dep = c_compiler.find_library('SDL3_image', dirs: cross_lib_path,
-                                           required: false)
-  sdl3_ttf_dep = c_compiler.find_library('SDL3_ttf', dirs: cross_lib_path,
-                                         required: false)
+  sdl3_image_dep = dependency('sdl3-image', required: false)
+  sdl3_ttf_dep = dependency('sdl3-ttf', required: false)
 endif
 
 executable('freeciv-sdl3',
@@ -4096,6 +4169,7 @@ executable('freeciv-sdl3',
                  sdl3_image_dep, sdl3_gfx_dep, sdl3_ttf_dep,
                  net_dep, gettext_dep, mw_extra_dep],
   link_with: client_common,
+  name_suffix: ems_suffix,
   install: true,
   win_subsystem: 'windows'
   )

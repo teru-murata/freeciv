@@ -33,16 +33,16 @@
 #include "aisupport.h"
 
 /*******************************************************************//**
-  Find who is leading the space race. Returns NULL if nobody is.
+  Find who is leading the space race. Returns nullptr if nobody is.
 ***********************************************************************/
 struct player *player_leading_spacerace(void)
 {
-  struct player *best = NULL;
+  struct player *best = nullptr;
   int best_arrival = FC_INFINITY;
   enum spaceship_state best_state = SSHIP_NONE;
 
   if (!victory_enabled(VC_SPACERACE)) {
-    return NULL;
+    return nullptr;
   }
 
   players_iterate_alive(pplayer) {
@@ -105,19 +105,18 @@ int player_distance_to_player(struct player *pplayer, struct player *target)
 /*******************************************************************//**
   Rough calculation of the worth of pcity in gold.
 ***********************************************************************/
-int city_gold_worth(struct city *pcity)
+int city_gold_worth(const struct civ_map *nmap, struct city *pcity)
 {
   struct player *pplayer = city_owner(pcity);
   int worth = 0, i;
-  struct unit_type *u = NULL;
-  const struct civ_map *nmap = &(wld.map);
+  struct unit_type *u = nullptr;
 
   if (!game.scenario.prevent_new_cities) {
     u = best_role_unit_for_player(city_owner(pcity),
                                   action_id_get_role(ACTION_FOUND_CITY));
   }
 
-  if (u != NULL) {
+  if (u != nullptr) {
     worth += utype_buy_gold_cost(pcity, u, 0); /* Cost of settler */
   }
   for (i = 1; i < city_size_get(pcity); i++) {
@@ -130,7 +129,8 @@ int city_gold_worth(struct city *pcity)
     if (same_pos(unit_tile(punit), pcity->tile)) {
       const struct unit_type *punittype = unit_type_get(punit)->obsoleted_by;
 
-      if (punittype && can_city_build_unit_direct(nmap, pcity, punittype)) {
+      if (punittype
+          && can_city_build_unit_direct(nmap, pcity, punittype, RPT_CERTAIN)) {
         /* Obsolete, candidate for disbanding */
         worth += unit_shield_value(punit, unit_type_get(punit),
                                    action_by_number(ACTION_DISBAND_UNIT_RECOVER));

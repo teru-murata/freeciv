@@ -67,6 +67,9 @@ bool api_methods_is_capital(lua_State *L, City *pcity);
 bool api_methods_is_primary_capital(lua_State *L, City *pcity);
 int api_methods_city_nationality_citizens(lua_State *L, City *pcity,
                                           Player *nationality);
+int api_methods_city_num_specialists(lua_State *L, City *pcity,
+                                     Specialist *s);
+bool api_methods_city_can_employ(lua_State *L, City *pcity, Specialist *s);
 
 /* Counter */
 const char *api_methods_counter_rule_name(lua_State *L, Counter *c);
@@ -125,10 +128,17 @@ bool api_methods_player_can_build_unit_direct(lua_State *L, Player *pplayer,
                                               Unit_Type *utype);
 bool api_methods_player_can_build_impr_direct(lua_State *L, Player *pplayer,
                                               Building_Type *itype);
+bool api_methods_player_can_employ(lua_State *L, Player *pplayer,
+                                   Specialist *s);
 
 City *api_methods_player_primary_capital(lua_State *L, Player *pplayer);
 
-const char *api_methods_get_diplstate(lua_State *L, Player *pplayer1, Player *pplayer2);
+const char *api_methods_get_diplstate(lua_State *L, Player *pplayer1,
+                                      Player *pplayer2);
+bool api_methods_player_has_embassy(lua_State *L, Player *pplayer,
+                                    Player *target);
+bool api_methods_player_team_has_embassy(lua_State *L, Player *pplayer,
+                                         Player *target);
 
 /* Tech Type */
 const char *api_methods_tech_type_rule_name(lua_State *L, Tech_Type *ptech);
@@ -159,6 +169,7 @@ const char *api_methods_action_target_kind(lua_State *L, Action *pact);
 const char *api_methods_specialist_rule_name(lua_State *L, Specialist *s);
 const char *api_methods_specialist_name_translation(lua_State *L,
                                                     Specialist *s);
+bool api_methods_specialist_is_super(lua_State *L, Specialist *s);
 
 /* Tile */
 int api_methods_tile_nat_x(lua_State *L, Tile *ptile);

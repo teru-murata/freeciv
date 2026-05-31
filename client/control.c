@@ -496,6 +496,18 @@ void clear_unit_orders(struct unit *punit)
 }
 
 /**********************************************************************//**
+  Try to set unit to focus directly. Won't set unit to focus if
+  unit can't currently be at focus.
+**************************************************************************/
+void unit_focus_try(struct unit *punit)
+{
+  if (punit->activity == ACTIVITY_IDLE) {
+    /* Only idle units can be at focus. */
+    unit_focus_set(punit);
+  }
+}
+
+/**********************************************************************//**
   Sets the focus unit directly. The unit given will be given the
   focus; if NULL the focus will be cleared.
 
@@ -518,7 +530,7 @@ void unit_focus_set(struct unit *punit)
    * battlegroup twice in a row will store the focus erroneously. The only
    * solution would be a set_units_focus() */
   if (!(get_num_units_in_focus() == 1
-	&& punit == head_of_units_in_focus())) {
+        && punit == head_of_units_in_focus())) {
     store_previous_focus();
     focus_changed = TRUE;
   }
@@ -680,7 +692,7 @@ static struct unit *find_best_focus_candidate(bool accept_current)
   This function may be called from packhand.c, via unit_focus_update(),
   as a result of packets indicating change in activity for a unit. Also
   called when user press the "Wait" command.
- 
+
   FIXME: Add feature to focus only units of a certain category.
 
   @param accept_current The current focus can be kept if no other candidates
@@ -700,7 +712,7 @@ void unit_focus_advance(bool accept_current)
   clear_hover_state();
 
   unit_list_iterate(get_units_in_focus(), punit) {
-    /* 
+    /*
      * Is the unit which just lost focus a non-AI unit? If yes this
      * enables the auto end turn.
      */
@@ -766,7 +778,7 @@ void unit_focus_advance(bool accept_current)
 
   unit_focus_set(candidate);
 
-  /* 
+  /*
    * Handle auto-turn-done mode: If a unit was in focus (did move),
    * but now none are (no more to move) and there was at least one
    * non-AI unit this turn which was focused, then fake a Turn Done
@@ -804,10 +816,10 @@ void unit_focus_update(void)
    * otherwise quit for any of the conditions. */
   unit_list_iterate(get_units_in_focus(), punit) {
     if ((punit->activity == ACTIVITY_IDLE
-	 || punit->activity == ACTIVITY_GOTO
-	 || unit_has_orders(punit))
-	&& punit->moves_left > 0 
-	&& !punit->done_moving
+         || punit->activity == ACTIVITY_GOTO
+         || unit_has_orders(punit))
+        && punit->moves_left > 0
+        && !punit->done_moving
         && punit->ssa_controller == SSA_NONE) {
       return;
     }
@@ -868,16 +880,16 @@ struct unit *find_visible_unit(struct tile *ptile)
     if (unit_owner(punit) == client.conn.playing) {
       if (!unit_transported(punit)) {
         if (get_transporter_capacity(punit) > 0) {
-	  return punit;
+          return punit;
         } else if (!panyowned) {
-	  panyowned = punit;
+          panyowned = punit;
         }
       }
     } else if (!ptptother && !unit_transported(punit)) {
       if (get_transporter_capacity(punit) > 0) {
-	ptptother = punit;
+        ptptother = punit;
       } else if (!panyother) {
-	panyother = punit;
+        panyother = punit;
       }
     }
   unit_list_iterate_end;
@@ -908,7 +920,7 @@ double blink_active_unit(void)
         /* We used to unqueue here, but that's inherently risky
          * for a function run from a timer - the UI can be in any
          * inconsistent state. */
-	refresh_unit_mapcanvas(punit, unit_tile(punit), FALSE, FALSE);
+        refresh_unit_mapcanvas(punit, unit_tile(punit), FALSE, FALSE);
       } unit_list_iterate_end;
     }
 
@@ -955,7 +967,7 @@ double blink_turn_done_button(void)
       } players_iterate_alive_end;
 
       if (is_moving == 1 && is_waiting > 0) {
-	update_turn_done_button(FALSE);	/* stress the slow player! */
+        update_turn_done_button(FALSE); /* Stress the slow player! */
       }
       blink_timer = timer_renew(blink_timer, TIMER_USER, TIMER_ACTIVE,
                                 blink_timer != NULL ? NULL : "blink");
@@ -971,7 +983,7 @@ double blink_turn_done_button(void)
   Update unit icons (and arrow) in the information display, for specified
   punit as the active unit and other units on the same square.  In practice
   punit is almost always (or maybe strictly always?) the focus unit.
-  
+
   Static vars store some info on current (ie previous) state, to avoid
   unnecessary redraws; initialise to "flag" values to always redraw first
   time.  In principle we _might_ need more info (eg ai.control, connecting),
@@ -999,23 +1011,23 @@ void update_unit_pix_label(struct unit_list *punitlist)
 
     set_unit_icon(-1, punit);
 
-    i = 0;			/* index into unit_below_canvas */
+    i = 0;                      /* Index into unit_below_canvas */
     unit_list_iterate(unit_tile(punit)->units, aunit) {
       if (aunit != punit) {
-	if (i < num_units_below) {
-	  set_unit_icon(i, aunit);
-	}
-	i++;
+        if (i < num_units_below) {
+          set_unit_icon(i, aunit);
+        }
+        i++;
       }
     }
     unit_list_iterate_end;
-    
+
     if (i > num_units_below) {
       set_unit_icons_more_arrow(TRUE);
     } else {
       set_unit_icons_more_arrow(FALSE);
       for (; i < num_units_below; i++) {
-	set_unit_icon(i, NULL);
+        set_unit_icon(i, NULL);
       }
     }
   } else {
@@ -1256,7 +1268,7 @@ void control_mouse_cursor(struct tile *ptile)
       /* Set mouse cursor to select a unit.  */
       mouse_cursor_type = CURSOR_SELECT;
     } else if (NULL != pcity
-	       && can_player_see_city_internals(client.conn.playing, pcity)) {
+               && can_player_see_city_internals(client.conn.playing, pcity)) {
       /* Set mouse cursor to select a city. */
       mouse_cursor_type = CURSOR_SELECT;
     } else {
@@ -1272,12 +1284,12 @@ void control_mouse_cursor(struct tile *ptile)
         mouse_cursor_type = CURSOR_NUKE;
       } else if (can_units_attack_at(active_units, ptile)) {
         /* Goto results in military attack. */
-	mouse_cursor_type = CURSOR_ATTACK;
+        mouse_cursor_type = CURSOR_ATTACK;
       } else if (is_enemy_city_tile(ptile, client.conn.playing)) {
         /* Goto results in attack of enemy city. */
-	mouse_cursor_type = CURSOR_ATTACK;
+        mouse_cursor_type = CURSOR_ATTACK;
       } else {
-	mouse_cursor_type = CURSOR_GOTO;
+        mouse_cursor_type = CURSOR_GOTO;
       }
     } else {
       mouse_cursor_type = CURSOR_INVALID;
@@ -1414,7 +1426,7 @@ static bool can_be_irrigated(const struct tile *ptile,
 **************************************************************************/
 bool can_unit_do_connect(struct unit *punit,
                          enum unit_activity activity,
-                         struct extra_type *tgt) 
+                         struct extra_type *tgt)
 {
   struct tile *ptile = unit_tile(punit);
   struct road_type *proad = NULL;
@@ -1529,7 +1541,7 @@ struct unit *request_unit_unload_all(struct unit *punit)
       }
 
       if (unit_owner(pcargo) == unit_owner(punit)) {
-	plast = pcargo;
+        plast = pcargo;
       }
     }
   } unit_list_iterate_end;
@@ -1560,7 +1572,7 @@ void request_unit_return(struct unit *punit)
     if (punit->hp + turns *
         (get_unit_bonus(punit, EFT_UNIT_RECOVER)
          - (max_hp * unit_class_get(punit)->hp_loss_pct / 100))
-	< max_hp) {
+        < max_hp) {
       struct unit_order order;
 
       order.order = ORDER_ACTIVITY;
@@ -1587,7 +1599,7 @@ void wakeup_sentried_units(struct tile *ptile)
   }
   unit_list_iterate(ptile->units, punit) {
     if (punit->activity == ACTIVITY_SENTRY
-	&& unit_owner(punit) == client.conn.playing) {
+        && unit_owner(punit) == client.conn.playing) {
       request_new_unit_activity(punit, ACTIVITY_IDLE);
     }
   }
@@ -2395,7 +2407,7 @@ void request_unit_pillage(struct unit *punit)
 /**********************************************************************//**
   Toggle display of city outlines on the map
 **************************************************************************/
-void request_toggle_city_outlines(void) 
+void request_toggle_city_outlines(void)
 {
   if (!can_client_change_view()) {
     return;
@@ -2413,7 +2425,7 @@ void request_toggle_city_output(void)
   if (!can_client_change_view()) {
     return;
   }
-  
+
   gui_options.draw_city_output = !gui_options.draw_city_output;
   update_map_canvas_visible();
 }
@@ -2421,7 +2433,7 @@ void request_toggle_city_output(void)
 /**********************************************************************//**
   Toggle display of grid lines on the map
 **************************************************************************/
-void request_toggle_map_grid(void) 
+void request_toggle_map_grid(void)
 {
   if (!can_client_change_view()) {
     return;
@@ -2434,7 +2446,7 @@ void request_toggle_map_grid(void)
 /**********************************************************************//**
   Toggle display of national borders on the map
 **************************************************************************/
-void request_toggle_map_borders(void) 
+void request_toggle_map_borders(void)
 {
   if (!can_client_change_view()) {
     return;
@@ -2447,7 +2459,7 @@ void request_toggle_map_borders(void)
 /**********************************************************************//**
   Toggle display of native tiles on the map
 **************************************************************************/
-void request_toggle_map_native(void) 
+void request_toggle_map_native(void)
 {
   if (!can_client_change_view()) {
     return;
@@ -2482,7 +2494,7 @@ void request_toggle_city_names(void)
   gui_options.draw_city_names ^= 1;
   update_map_canvas_visible();
 }
- 
+
 /**********************************************************************//**
   Toggle display of city growth (turns-to-grow)
 **************************************************************************/
@@ -2934,7 +2946,7 @@ void do_map_click(struct tile *ptile, enum quickselect_type qtype)
       break;
     case HOVER_PATROL:
       do_unit_patrol_to(ptile);
-      break;	
+      break;
     case HOVER_ACT_SEL_TGT:
       do_unit_act_sel_vs(ptile);
       break;
@@ -3783,28 +3795,28 @@ void key_unit_assign_battlegroup(int battlegroup, bool append)
       && battlegroups >= 0 && battlegroup < MAX_NUM_BATTLEGROUPS) {
     if (!append) {
       unit_list_iterate_safe(battlegroups[battlegroup], punit) {
-	if (!unit_is_in_focus(punit)) {
-	  punit->battlegroup = BATTLEGROUP_NONE;
+        if (!unit_is_in_focus(punit)) {
+          punit->battlegroup = BATTLEGROUP_NONE;
           dsend_packet_unit_sscs_set(&client.conn, punit->id,
                                      USSDT_BATTLE_GROUP,
                                      BATTLEGROUP_NONE);
-	  refresh_unit_mapcanvas(punit, unit_tile(punit), TRUE, FALSE);
-	  unit_list_remove(battlegroups[battlegroup], punit);
-	}
+          refresh_unit_mapcanvas(punit, unit_tile(punit), TRUE, FALSE);
+          unit_list_remove(battlegroups[battlegroup], punit);
+        }
       } unit_list_iterate_safe_end;
     }
     unit_list_iterate(get_units_in_focus(), punit) {
       if (punit->battlegroup != battlegroup) {
-	if (punit->battlegroup >= 0
-	    && punit->battlegroup < MAX_NUM_BATTLEGROUPS) {
-	  unit_list_remove(battlegroups[punit->battlegroup], punit);
-	}
-	punit->battlegroup = battlegroup;
+        if (punit->battlegroup >= 0
+            && punit->battlegroup < MAX_NUM_BATTLEGROUPS) {
+          unit_list_remove(battlegroups[punit->battlegroup], punit);
+        }
+        punit->battlegroup = battlegroup;
         dsend_packet_unit_sscs_set(&client.conn, punit->id,
                                    USSDT_BATTLE_GROUP,
                                    battlegroup);
-	unit_list_append(battlegroups[battlegroup], punit);
-	refresh_unit_mapcanvas(punit, unit_tile(punit), TRUE, FALSE);
+        unit_list_append(battlegroups[battlegroup], punit);
+        refresh_unit_mapcanvas(punit, unit_tile(punit), TRUE, FALSE);
       }
     } unit_list_iterate_end;
     unit_list_iterate(battlegroups[battlegroup], punit) {
@@ -3827,12 +3839,12 @@ void key_unit_select_battlegroup(int battlegroup, bool append)
       return;
     }
 
-    /* FIXME: this is very inefficient and can be improved. */
+    /* FIXME: This is very inefficient and can be improved. */
     unit_list_iterate(battlegroups[battlegroup], punit) {
       if (i == 0 && !append) {
-	unit_focus_set(punit);
+        unit_focus_set(punit);
       } else {
-	unit_focus_add(punit);
+        unit_focus_add(punit);
       }
       i++;
     } unit_list_iterate_end;

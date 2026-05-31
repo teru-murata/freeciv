@@ -119,7 +119,6 @@
 #include "report.h"
 #include "ruleload.h"
 #include "sanitycheck.h"
-#include "savecompat.h"
 #include "score.h"
 #include "settings.h"
 #include "spacerace.h"
@@ -139,6 +138,10 @@
 
 /* server/scripting */
 #include "script_server.h"
+
+/* server/savegame */
+#include "savecompat.h"
+#include "savemain.h"
 
 /* ai */
 #include "aitraits.h"
@@ -514,10 +517,7 @@ void savegame3_load(struct section_file *file)
 
   if (!sg_success) {
     log_error("Failure loading savegame!");
-    /* Try to get the server back to a vaguely sane state */
-    server_game_free();
-    server_game_init(FALSE);
-    load_rulesets(NULL, NULL, FALSE, NULL, TRUE, FALSE, TRUE);
+    save_restore_sane_state();
   }
 }
 
@@ -1000,8 +1000,8 @@ static void worklist_load(struct section_file *file, int wlist_max_length,
 
   /* Padding entries */
   for (; i < wlist_max_length; i++) {
-    (void) secfile_entry_lookup(file, "%s.wl_kind%d", path_str, i);
-    (void) secfile_entry_lookup(file, "%s.wl_value%d", path_str, i);
+    secfile_entry_ignore(file, "%s.wl_kind%d", path_str, i);
+    secfile_entry_ignore(file, "%s.wl_value%d", path_str, i);
   }
 }
 
@@ -1257,8 +1257,7 @@ static char terrain2char(const struct terrain *pterrain)
 }
 
 /************************************************************************//**
-  Load technology from path_name and if doesn't exist (because savegame
-  is too old) load from path.
+  Load technology from path + "_name".
 ****************************************************************************/
 static Tech_type_id technology_load(struct section_file *file,
                                     const char *path, int plrno)
@@ -1350,8 +1349,8 @@ static void sg_load_savefile(struct loaddata *loading)
 
   /* We don't need these entries, but read them anyway to avoid
    * warnings about unread secfile entries. */
-  (void) secfile_entry_by_path(loading->file, "savefile.reason");
-  (void) secfile_entry_by_path(loading->file, "savefile.revision");
+  secfile_entry_ignore_by_path(loading->file, "savefile.reason");
+  secfile_entry_ignore_by_path(loading->file, "savefile.revision");
 
   str = secfile_lookup_str(loading->file, "savefile.orig_version");
   sz_strlcpy(game.server.orig_game_version, str);
@@ -2220,8 +2219,8 @@ static void sg_load_game(struct loaddata *loading)
                      "Undefined value '%c' within 'game.global_advances'.",
                      str[i]);
       if (str[i] == '1') {
-        struct advance *padvance =
-            advance_by_rule_name(loading->technology.order[i]);
+        struct advance *padvance
+          = advance_by_rule_name(loading->technology.order[i]);
 
         if (padvance != NULL) {
           game.info.global_advances[advance_number(padvance)] = TRUE;
@@ -2419,7 +2418,7 @@ static void sg_load_random(struct loaddata *loading)
     fc_rand_set_state(loading->rstate);
   } else {
     /* No random values - mark the setting. */
-    (void) secfile_entry_by_path(loading->file, "random.saved");
+    secfile_entry_ignore_by_path(loading->file, "random.saved");
 
     /* We're loading a game without a seed (which is okay, if it's a scenario).
      * We need to generate the game seed now because it will be needed later
@@ -3739,9 +3738,10 @@ static void sg_load_players_basic(struct loaddata *loading)
                    "'players.destroyed_wonders'.", str[k]);
 
     if (str[k] == '1') {
-      struct impr_type *pimprove =
-          improvement_by_rule_name(loading->improvement.order[k]);
-      if (pimprove) {
+      struct impr_type *pimprove
+        = improvement_by_rule_name(loading->improvement.order[k]);
+
+      if (pimprove != NULL) {
         game.info.great_wonder_owners[improvement_index(pimprove)]
           = WONDER_DESTROYED;
       }
@@ -5175,6 +5175,7 @@ static bool sg_load_player_city(struct loaddata *loading, struct player *plr,
   int want;
   int tmp_int;
   const struct civ_map *nmap = &(wld.map);
+  enum capital_type cap;
 
   sg_warn_ret_val(secfile_lookup_int(loading->file, &nat_x, "%s.x", citystr),
                   FALSE, "%s", secfile_error());
@@ -5203,18 +5204,34 @@ static bool sg_load_player_city(struct loaddata *loading, struct player *plr,
 
   sg_warn_ret_val(secfile_lookup_int(loading->file, &value, "%s.size",
                                      citystr), FALSE, "%s", secfile_error());
-  size = (citizens)value; /* set the correct type */
+  size = (citizens)value; /* Set the correct type */
   sg_warn_ret_val(value == (int)size, FALSE,
                   "Invalid city size: %d, set to %d", value, size);
   city_size_set(pcity, size);
 
+  cap = capital_type_by_name(secfile_lookup_str_default(loading->file, nullptr,
+                                                        "%s.capital", citystr),
+                             fc_strcasecmp);
+
+  if (capital_type_is_valid(cap)) {
+    pcity->capital = cap;
+    if (cap == CAPITAL_PRIMARY) {
+      plr->primary_capital_id = pcity->id;
+    }
+  } else {
+    pcity->capital = CAPITAL_NOT;
+  }
+
   for (i = 0; i < loading->specialist.size; i++) {
+    Specialist_type_id si = specialist_index(loading->specialist.order[i]);
+
     sg_warn_ret_val(secfile_lookup_int(loading->file, &value, "%s.nspe%d",
                                        citystr, i),
                     FALSE, "%s", secfile_error());
-    pcity->specialists[specialist_index(loading->specialist.order[i])]
-      = (citizens)value;
-    sp_count += value;
+    pcity->specialists[si] = (citizens)value;
+    if (is_normal_specialist_id(si)) {
+      sp_count += value;
+    }
   }
 
   partner = secfile_lookup_int_default(loading->file, 0, "%s.traderoute0", citystr);
@@ -5247,9 +5264,9 @@ static bool sg_load_player_city(struct loaddata *loading, struct player *plr,
   }
 
   for (; i < routes_max; i++) {
-    (void) secfile_entry_lookup(loading->file, "%s.traderoute%d", citystr, i);
-    (void) secfile_entry_lookup(loading->file, "%s.route_direction%d", citystr, i);
-    (void) secfile_entry_lookup(loading->file, "%s.route_good%d", citystr, i);
+    secfile_entry_ignore(loading->file, "%s.traderoute%d", citystr, i);
+    secfile_entry_ignore(loading->file, "%s.route_direction%d", citystr, i);
+    secfile_entry_ignore(loading->file, "%s.route_good%d", citystr, i);
   }
 
   sg_warn_ret_val(secfile_lookup_int(loading->file, &pcity->food_stock,
@@ -5535,22 +5552,22 @@ static bool sg_load_player_city(struct loaddata *loading, struct player *plr,
     } else {
       pcity->rally_point.orders = NULL;
 
-      (void) secfile_entry_lookup(loading->file, "%s.rally_point_persistent",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.rally_point_vigilant",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.rally_point_orders",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.rally_point_dirs",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.rally_point_activities",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.rally_point_action_vec",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file,
-                                  "%s.rally_point_tgt_vec", citystr);
-      (void) secfile_entry_lookup(loading->file,
-                                  "%s.rally_point_sub_tgt_vec", citystr);
+      secfile_entry_ignore(loading->file, "%s.rally_point_persistent",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.rally_point_vigilant",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.rally_point_orders",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.rally_point_dirs",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.rally_point_activities",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.rally_point_action_vec",
+                           citystr);
+      secfile_entry_ignore(loading->file,
+                           "%s.rally_point_tgt_vec", citystr);
+      secfile_entry_ignore(loading->file,
+                           "%s.rally_point_sub_tgt_vec", citystr);
     }
   }
 
@@ -5583,22 +5600,22 @@ static bool sg_load_player_city(struct loaddata *loading, struct player *plr,
       pcity->cm_parameter = NULL;
 
       for (i = 0; i < O_LAST; i++) {
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.cma_minimal_surplus,%d", citystr, i);
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.cma_factor,%d", citystr, i);
+        secfile_entry_ignore(loading->file,
+                             "%s.cma_minimal_surplus,%d", citystr, i);
+        secfile_entry_ignore(loading->file,
+                             "%s.cma_factor,%d", citystr, i);
       }
 
-      (void) secfile_entry_lookup(loading->file, "%s.max_growth",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.require_happy",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.allow_disorder",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.allow_specialists",
-                                  citystr);
-      (void) secfile_entry_lookup(loading->file, "%s.happy_factor",
-                                  citystr);
+      secfile_entry_ignore(loading->file, "%s.max_growth",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.require_happy",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.allow_disorder",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.allow_specialists",
+                           citystr);
+      secfile_entry_ignore(loading->file, "%s.happy_factor",
+                           citystr);
     }
   }
 
@@ -5739,6 +5756,9 @@ static void sg_save_player_cities(struct savedata *saving,
       secfile_insert_int(saving->file, -1, "%s.original", buf);
     }
     secfile_insert_int(saving->file, city_size_get(pcity), "%s.size", buf);
+
+    secfile_insert_str(saving->file, capital_type_name(pcity->capital),
+                       "%s.capital", buf);
 
     j = 0;
     specialist_type_iterate(sp) {
@@ -6323,10 +6343,17 @@ static bool sg_load_player_unit(struct loaddata *loading,
   } else {
     punit->goto_tile = NULL;
 
+    if (punit->activity == ACTIVITY_GOTO) {
+      /* goto_tile should never be NULL with ACTIVITY_GOTO */
+      sg_regr(3020200, "Unit %d on goto without goto_tile. Aborting goto.",
+              punit->id);
+      punit->activity = ACTIVITY_IDLE;
+    }
+
     /* These variables are not used but needed for saving the unit table.
      * Load them to prevent unused variables errors. */
-    (void) secfile_entry_lookup(loading->file, "%s.goto_x", unitstr);
-    (void) secfile_entry_lookup(loading->file, "%s.goto_y", unitstr);
+    secfile_entry_ignore(loading->file, "%s.goto_x", unitstr);
+    secfile_entry_ignore(loading->file, "%s.goto_y", unitstr);
   }
 
   /* Load AI data of the unit. */
@@ -6407,8 +6434,9 @@ static bool sg_load_player_unit(struct loaddata *loading,
       log_sg("Bad action_decision_tile for unit %d", punit->id);
     }
   } else {
-    (void) secfile_entry_lookup(loading->file, "%s.action_decision_tile_x", unitstr);
-    (void) secfile_entry_lookup(loading->file, "%s.action_decision_tile_y", unitstr);
+    secfile_entry_ignore(loading->file, "%s.action_decision_tile_x", unitstr);
+    secfile_entry_ignore(loading->file, "%s.action_decision_tile_y", unitstr);
+
     punit->action_decision_tile = NULL;
   }
 
@@ -6491,7 +6519,9 @@ static bool sg_load_player_unit(struct loaddata *loading,
           /* An invalid order. Just drop the orders for this unit. */
           free(punit->orders.list);
           punit->orders.list = NULL;
+          punit->orders.length = 0;
           punit->has_orders = FALSE;
+          punit->goto_tile = NULL;
           break;
         }
 
@@ -6507,33 +6537,60 @@ static bool sg_load_player_unit(struct loaddata *loading,
           switch (action_id_get_sub_target_kind(order->action)) {
           case ASTK_BUILDING:
             /* Sub target is a building. */
-            if (!improvement_by_number(order_sub_tgt)) {
+            if (order_sub_tgt < 0
+                || order_sub_tgt >= loading->improvement.size
+                || !loading->improvement.order[order_sub_tgt]) {
               /* Sub target is invalid. */
               log_sg("Cannot find building %d for %s to %s",
                      order_sub_tgt, unit_rule_name(punit),
                      action_id_name_translation(order->action));
               order->sub_target = B_LAST;
             } else {
-              order->sub_target = order_sub_tgt;
+              struct impr_type *pimprove
+                = improvement_by_rule_name(loading->improvement.order[order_sub_tgt]);
+
+              if (pimprove != NULL) {
+                order->sub_target = improvement_index(pimprove);
+              }
             }
             break;
           case ASTK_TECH:
             /* Sub target is a technology. */
-            if (order_sub_tgt == A_NONE
-                || (!valid_advance_by_number(order_sub_tgt)
-                    && order_sub_tgt != A_FUTURE)) {
-              /* Target tech is invalid. */
-              log_sg("Cannot find tech %d for %s to steal",
-                     order_sub_tgt, unit_rule_name(punit));
-              order->sub_target = A_NONE;
-            } else {
-              order->sub_target = order_sub_tgt;
+            {
+              bool failure = order_sub_tgt < 0
+                || order_sub_tgt >= loading->technology.size
+                || !loading->technology.order[order_sub_tgt];
+              struct advance *padvance = NULL;
+
+              if (!failure) {
+                padvance = advance_by_rule_name(loading->technology.order[order_sub_tgt]);
+              }
+              if (padvance == NULL) {
+                /* Target tech is invalid. */
+                log_sg("Cannot find tech %d for %s to steal",
+                       order_sub_tgt, unit_rule_name(punit));
+                order->sub_target = A_NONE;
+              } else {
+                order->sub_target = advance_index(padvance);
+              }
             }
             break;
           case ASTK_EXTRA:
           case ASTK_EXTRA_NOT_THERE:
             /* These take an extra. */
             action_wants_extra = TRUE;
+            break;
+          case ASTK_SPECIALIST:
+            /* A valid specialist must be supplied. */
+            if (order_sub_tgt < 0
+                || order_sub_tgt >= loading->specialist.size
+                || !loading->specialist.order[order_sub_tgt]) {
+              log_sg("Cannot find specialist %d for %s to become",
+                     order_sub_tgt, unit_rule_name(punit));
+              order->sub_target = NO_TARGET;
+            } else {
+              order->sub_target = specialist_index(loading->specialist.order[order_sub_tgt]);
+            }
             break;
           case ASTK_NONE:
             /* None of these can take a sub target. */
@@ -6554,7 +6611,8 @@ static bool sg_load_player_unit(struct loaddata *loading,
         if (order->order == ORDER_ACTIVITY || action_wants_extra) {
           enum unit_activity act;
 
-          if (order_sub_tgt < 0 || order_sub_tgt >= loading->extra.size) {
+          if (order_sub_tgt < 0 || order_sub_tgt >= loading->extra.size
+              || !loading->extra.order[order_sub_tgt]) {
             if (order_sub_tgt != EXTRA_NONE) {
               log_sg("Cannot find extra %d for %s to build",
                      order_sub_tgt, unit_rule_name(punit));
@@ -6562,7 +6620,7 @@ static bool sg_load_player_unit(struct loaddata *loading,
 
             order->sub_target = EXTRA_NONE;
           } else {
-            order->sub_target = order_sub_tgt;
+            order->sub_target = extra_index(loading->extra.order[order_sub_tgt]);
           }
 
           /* An action or an activity may require an extra target. */
@@ -6578,7 +6636,9 @@ static bool sg_load_player_unit(struct loaddata *loading,
             /* Missing required action extra target. */
             free(punit->orders.list);
             punit->orders.list = NULL;
+            punit->orders.length = 0;
             punit->has_orders = FALSE;
+            punit->goto_tile = NULL;
             break;
           }
         } else if (order->order != ORDER_PERFORM_ACTION) {
@@ -6591,36 +6651,43 @@ static bool sg_load_player_unit(struct loaddata *loading,
       }
 
       for (; j < orders_max_length; j++) {
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.action_vec,%d", unitstr, j);
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.tgt_vec,%d", unitstr, j);
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.sub_tgt_vec,%d", unitstr, j);
+        secfile_entry_ignore(loading->file,
+                             "%s.action_vec,%d", unitstr, j);
+        secfile_entry_ignore(loading->file,
+                             "%s.tgt_vec,%d", unitstr, j);
+        secfile_entry_ignore(loading->file,
+                             "%s.sub_tgt_vec,%d", unitstr, j);
       }
     } else {
       int j;
 
       punit->has_orders = FALSE;
-      punit->orders.list = NULL;
 
-      (void) secfile_entry_lookup(loading->file, "%s.orders_index", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.orders_repeat", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.orders_vigilant", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.orders_list", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.dir_list", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.activity_list", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.action_vec", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.tgt_vec", unitstr);
-      (void) secfile_entry_lookup(loading->file, "%s.sub_tgt_vec", unitstr);
+      /* Never nullify goto_tile for a unit that is in active goto. */
+      if (punit->activity != ACTIVITY_GOTO) {
+        punit->goto_tile = NULL;
+      }
+
+      punit->orders.list = NULL;
+      punit->orders.length = 0;
+
+      secfile_entry_ignore(loading->file, "%s.orders_index", unitstr);
+      secfile_entry_ignore(loading->file, "%s.orders_repeat", unitstr);
+      secfile_entry_ignore(loading->file, "%s.orders_vigilant", unitstr);
+      secfile_entry_ignore(loading->file, "%s.orders_list", unitstr);
+      secfile_entry_ignore(loading->file, "%s.dir_list", unitstr);
+      secfile_entry_ignore(loading->file, "%s.activity_list", unitstr);
+      secfile_entry_ignore(loading->file, "%s.action_vec", unitstr);
+      secfile_entry_ignore(loading->file, "%s.tgt_vec", unitstr);
+      secfile_entry_ignore(loading->file, "%s.sub_tgt_vec", unitstr);
 
       for (j = 1; j < orders_max_length; j++) {
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.action_vec,%d", unitstr, j);
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.tgt_vec,%d", unitstr, j);
-        (void) secfile_entry_lookup(loading->file,
-                                    "%s.sub_tgt_vec,%d", unitstr, j);
+        secfile_entry_ignore(loading->file,
+                             "%s.action_vec,%d", unitstr, j);
+        secfile_entry_ignore(loading->file,
+                             "%s.tgt_vec,%d", unitstr, j);
+        secfile_entry_ignore(loading->file,
+                             "%s.sub_tgt_vec,%d", unitstr, j);
       }
     }
   }
@@ -7118,8 +7185,8 @@ static void sg_load_player_vision(struct loaddata *loading,
                                   struct player *plr)
 {
   int plrno = player_number(plr);
-  int total_ncities =
-      secfile_lookup_int_default(loading->file, -1,
+  int total_ncities
+    = secfile_lookup_int_default(loading->file, -1,
                                  "player%d.dc_total", plrno);
   int i;
   bool someone_alive = FALSE;
@@ -7185,12 +7252,24 @@ static void sg_load_player_vision(struct loaddata *loading,
 
   whole_map_iterate(&(wld.map), ptile) {
     struct player_tile *plrtile = map_get_player_tile(ptile, plr);
+    bool regr_warn = FALSE;
 
     extra_type_by_cause_iterate(EC_RESOURCE, pres) {
-      if (BV_ISSET(plrtile->extras, extra_number(pres))) {
-        plrtile->resource = pres;
-        if (!terrain_has_resource(plrtile->terrain, pres)) {
-          BV_CLR(plrtile->extras, extra_number(pres));
+      int pres_id = extra_number(pres);
+
+      if (BV_ISSET(plrtile->extras, pres_id)) {
+        if (plrtile->terrain == nullptr) {
+          if (!regr_warn) {
+            sg_regr(3030000, "FoW tile (%d, %d) has extras, though it's on unknown.",
+                    TILE_XY(ptile));
+            regr_warn = TRUE;
+          }
+          BV_CLR(plrtile->extras, pres_id);
+        } else {
+          plrtile->resource = pres;
+          if (!terrain_has_resource(plrtile->terrain, pres)) {
+            BV_CLR(plrtile->extras, pres_id);
+          }
         }
       }
     } extra_type_by_cause_iterate_end;
@@ -7660,8 +7739,8 @@ static void sg_load_researches(struct loaddata *loading)
                      str[j], i);
 
       if (str[j] == '1') {
-        struct advance *padvance =
-            advance_by_rule_name(loading->technology.order[j]);
+        struct advance *padvance
+          = advance_by_rule_name(loading->technology.order[j]);
 
         if (padvance) {
           research_invention_set(presearch, advance_number(padvance),
@@ -8159,8 +8238,9 @@ static void sg_load_sanitycheck(struct loaddata *loading)
 
   players_iterate(pplayer) {
     unit_list_iterate_safe(pplayer->units, punit) {
-      if (!unit_order_list_is_sane(&(wld.map), punit->orders.length,
-                                   punit->orders.list)) {
+      if (punit->has_orders
+          && !unit_order_list_is_sane(&(wld.map), punit->orders.length,
+                                      punit->orders.list)) {
         log_sg("Invalid unit orders for unit %d.", punit->id);
         free_unit_orders(punit);
       }

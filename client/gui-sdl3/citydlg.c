@@ -3299,10 +3299,10 @@ static void redraw_city_dialog(struct city *pcity)
 
   /* count != 0 */
   /* ==================================================== */
-  /* Draw Citizens */
+  /* Draw Citizens and Superspecialists*/
   count = (pcity->feel[CITIZEN_HAPPY][FEELING_FINAL] + pcity->feel[CITIZEN_CONTENT][FEELING_FINAL]
            + pcity->feel[CITIZEN_UNHAPPY][FEELING_FINAL] + pcity->feel[CITIZEN_ANGRY][FEELING_FINAL]
-           + city_specialists(pcity));
+           + city_specialists(pcity) + city_superspecialists(pcity));
 
   buf = get_citizen_surface(CITIZEN_HAPPY, 0);
 
@@ -3513,7 +3513,7 @@ static void rebuild_citydlg_title_str(struct widget *pwindow,
 
   fc_snprintf(cbuf, sizeof(cbuf),
               _("City of %s (Population %s citizens)"),
-              city_name_get(pcity),
+              city_name_getx(pcity),
               population_to_text(city_population(pcity)));
 
   if (city_unhappy(pcity)) {

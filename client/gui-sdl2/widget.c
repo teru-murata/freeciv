@@ -550,7 +550,7 @@ void redraw_widget_info_label(SDL_Rect *rect)
   Widget.
 **************************************************************************/
 struct widget *get_widget_pointer_from_id(const struct widget *gui_list,
-                                          Uint16 id, enum scan_direction direction)
+                                          widget_id id, enum scan_direction direction)
 {
   if (direction == SCAN_FORWARD) {
     while (gui_list) {
@@ -575,7 +575,7 @@ struct widget *get_widget_pointer_from_id(const struct widget *gui_list,
   Find ID in MAIN widgets list ( begin_widget_list ) and return pointer to
   this Widgets.
 **************************************************************************/
-struct widget *get_widget_pointer_from_main_list(Uint16 id)
+struct widget *get_widget_pointer_from_main_list(widget_id id)
 {
   return get_widget_pointer_from_id(begin_main_widget_list, id, SCAN_FORWARD);
 }
@@ -583,7 +583,7 @@ struct widget *get_widget_pointer_from_main_list(Uint16 id)
 /**********************************************************************//**
   Add Widget to Main widgets list ( begin_widget_list )
 **************************************************************************/
-void add_to_gui_list(Uint16 id, struct widget *gui)
+void add_to_gui_list(widget_id id, struct widget *gui)
 {
   if (begin_main_widget_list != NULL) {
     gui->next = begin_main_widget_list;
@@ -616,8 +616,8 @@ void widget_add_as_prev(struct widget *new_widget, struct widget *add_dock)
   Delete Widget from Main widgets list ( begin_widget_list )
 
   NOTE: This function does not destroy Widget, only remove its pointer from
-  list. To destroy this Widget totaly ( free mem... ) call macro:
-  del_widget_from_gui_list( pwidget ).  This macro call this function.
+  list. To destroy this Widget totally ( free mem... ) call macro:
+  del_widget_from_gui_list( pwidget ). This macro call this function.
 **************************************************************************/
 void del_widget_pointer_from_gui_list(struct widget *gui)
 {

@@ -1060,7 +1060,7 @@ void handle_diplomacy_cancel_pact(struct player *pplayer,
         handle_diplomacy_cancel_pact(other, player_number(pplayer),
                                      CLAUSE_ALLIANCE);
       } else {
-        /* We are in the same team as the agressor; we cannot break
+        /* We are in the same team as the aggressor; we cannot break
          * alliance with them. We trust our team mate and break alliance
          * with the attacked player */
         notify_player(other, nullptr, E_TREATY_BROKEN, ftc_server,
@@ -2356,6 +2356,8 @@ void make_contact(struct player *pplayer1, struct player *pplayer2,
   }
   send_player_all_c(pplayer1, pplayer1->connections);
   send_player_all_c(pplayer2, pplayer2->connections);
+  send_player_info_c(pplayer1, pplayer2->connections);
+  send_player_info_c(pplayer2, pplayer1->connections);
 }
 
 /**********************************************************************//**
@@ -2365,6 +2367,7 @@ void maybe_make_contact(struct tile *ptile, struct player *pplayer)
 {
   square_iterate(&(wld.map), ptile, 1, tile1) {
     struct city *pcity = tile_city(tile1);
+
     if (pcity) {
       make_contact(pplayer, city_owner(pcity), ptile);
     }
@@ -2918,7 +2921,7 @@ bool civil_war_possible(struct player *pplayer, bool conquering_city,
   int n;
   const struct civ_map *nmap = &(wld.map);
 
-  if (!is_action_enabled_player(nmap, ACTION_CIVIL_WAR, pplayer)) {
+  if (!is_action_enabled_player_on_self(nmap, ACTION_CIVIL_WAR, pplayer)) {
     return FALSE;
   }
 

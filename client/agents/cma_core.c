@@ -60,10 +60,10 @@
 
 /*
  * The CMA is an agent. The CMA will subscribe itself to all city
- * events. So if a city changes the callback function city_changed is
- * called. handle_city will be called from city_changed to update the
- * given city. handle_city will call cma_query_result and
- * apply_result_on_server to update the server city state.
+ * events. So if a city changes the callback function city_changed() is
+ * called. handle_city() will be called from city_changed() to update the
+ * given city. handle_city() will call cma_query_result() and
+ * apply_result_on_server() to update the server city state.
  */
 
 /****************************************************************************
@@ -107,9 +107,9 @@ static bool fc_results_are_equal(const struct cm_result *result1,
   T(disorder);
   T(happy);
 
-  specialist_type_iterate(sp) {
+  normal_specialist_type_iterate(sp) {
     T(specialists[sp]);
-  } specialist_type_iterate_end;
+  } normal_specialist_type_iterate_end;
 
   output_type_iterate(ot) {
     T(surplus[ot]);
@@ -163,8 +163,8 @@ static struct city *check_city(int city_id, struct cm_parameter *parameter)
 }
 
 /************************************************************************//**
- Change the actual city setting to the given result. Returns TRUE iff
- the actual data matches the calculated one.
+  Change the actual city setting to the given result. Returns TRUE iff
+  the actual data matches the calculated one.
 ****************************************************************************/
 static bool apply_result_on_server(struct city *pcity,
                                    const struct cm_result *result)
@@ -219,7 +219,7 @@ static bool apply_result_on_server(struct city *pcity,
   } city_tile_iterate_skip_free_worked_end;
 
   /* Change the excess non-default specialists to default. */
-  specialist_type_iterate(sp) {
+  normal_specialist_type_iterate(sp) {
     int i;
 
     if (sp == DEFAULT_SPECIALIST) {
@@ -235,7 +235,7 @@ static bool apply_result_on_server(struct city *pcity,
         first_request_id = last_request_id;
       }
     }
-  } specialist_type_iterate_end;
+  } normal_specialist_type_iterate_end;
 
   /* now all surplus people are DEFAULT_SPECIALIST */
 
@@ -260,7 +260,7 @@ static bool apply_result_on_server(struct city *pcity,
 
   /* Set all specialists except DEFAULT_SPECIALIST (all the unchanged
    * ones remain as DEFAULT_SPECIALIST). */
-  specialist_type_iterate(sp) {
+  normal_specialist_type_iterate(sp) {
     int i;
 
     if (sp == DEFAULT_SPECIALIST) {
@@ -276,7 +276,7 @@ static bool apply_result_on_server(struct city *pcity,
         first_request_id = last_request_id;
       }
     }
-  } specialist_type_iterate_end;
+  } normal_specialist_type_iterate_end;
 
   if (last_request_id == 0 || ALWAYS_APPLY_AT_SERVER) {
       /*
@@ -365,7 +365,7 @@ static void release_city(int city_id)
 ****************************************************************************/
 
 /************************************************************************//**
-  The given city has changed. handle_city ensures that either the city
+  The given city has changed. handle_city() ensures that either the city
   follows the set CMA goal or that the CMA detaches itself from the
   city.
 ****************************************************************************/
@@ -410,7 +410,7 @@ static void handle_city(struct city *pcity)
         if (pcity == check_city(city_id, NULL) && i == 0) {
           create_event(city_tile(pcity), E_CITY_CMA_RELEASE, ftc_client,
                        _("The citizen governor has gotten confused dealing "
-                         "with %s.  You may want to have a look."),
+                         "with %s. You may want to have a look."),
                        city_link(pcity));
         }
       } else {
@@ -430,7 +430,7 @@ static void handle_city(struct city *pcity)
 
     create_event(city_tile(pcity), E_CITY_CMA_RELEASE, ftc_client,
                  _("The citizen governor has gotten confused dealing "
-                   "with %s.  You may want to have a look."),
+                   "with %s. You may want to have a look."),
                  city_link(pcity));
 
     cma_release_city(pcity);

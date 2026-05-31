@@ -850,7 +850,7 @@ where no citizens are naturally content, angry citizens will appear; \
 these must all be made merely unhappy before any unhappy citizens can \
 be made content, but in all other respects behave as unhappy citizens.\
 "),
-; Behaviour of angry citizens is actually a bit more complicated than
+; Behavior of angry citizens is actually a bit more complicated than
 ; this. See city_refresh_from_main_map() in common/city.c.
 _("\
 Luxury makes citizens happy. For every two luxury points a city \
@@ -1346,10 +1346,9 @@ expect to have no movement points left.\
 
 [help_counters]
 name = "Counters"
-text = _("Counters are currently hard-coded entity, which value could been \
-tested to fire various possibilities, like allowing to build unit, or to \
-enabling effect (reduce/increase production), etc. Currently only city \
-counters are supported.")
+text = _("Once a counter for a specific thing, such as turns since \
+the city was conquered, reach its trigger value, ruleset specified \
+effects are enabled.")
 
 [help_gen_counters]
 generate = " Counters"
@@ -1645,7 +1644,7 @@ name = _("Controls")
 text = _("\
 Unit Orders:\n\
 ============\n\
-  a:      (a)uto-settler  (settler/worker units)\n\
+  a:      (a)uto-worker  (settler/worker units)\n\
   b:      (b)uild city  (settler units)\n\
   b:      help (b)uild wonder  (caravan units)\n\
   B:      go to and (B)uild city on target tile  (settler units)\n\
@@ -1703,19 +1702,20 @@ space: done giving orders  (unit stays put)\n\
 "), _("\
 Unit Movement:\n\
 ==============\n\
-  1: move south-west\n\
-  2: move south\n\
-  3: move south-east\n\
-  4: move west\n\
-  6: move east\n\
-  7: move north-west\n\
-  8: move north\n\
-  9: move north-east\n\
+  (Some do not apply in some map topologies)\n\n\
+  1,End:       move down and left\n\
+  2,Down:      move down\n\
+  3,Page Down: move down and right\n\
+  4,Left:      move left\n\
+  6,Right:     move right\n\
+  7,Home:      move up and left\n\
+  8,Up:        move up\n\
+  9,Page Up:   move up and right\n\
 "), _("\
 Main Map (Keys):\n\
 ================\n\
   Some clients support zooming/scaling the map graphics with the + and - keys.\n\
-  Some clients support audio volume control with Shift-+ and Shift-- keys.\n\
+  Some clients support audio volume control with '<' and '>' keys.\n\
   c:            (c)enter view on active unit\n\
   Shift-home:   center view on capital\n\
   Shift-arrows: scroll map\n\

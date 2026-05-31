@@ -14,7 +14,7 @@
 #***********************************************************************/
 
 # The revision from the old branch to pick if no revision is specified
-DEFAULT_REVISION="6e739ceb06"
+DEFAULT_REVISION="5a5b6e27c1"
 
 # The branch of the previous version
 PREVIOUS_BRANCH="S3_3"
@@ -26,13 +26,13 @@ cd $(dirname $0)
 # List of rulesets to copy
 rulesets="$(cat ruleset_list_dist.txt) $(cat ruleset_list_opt.txt)"
 
-if test "x$1" = "x" ; then
-  REVISION=$DEFAULT_REVISION
+if test "$1" = "" ; then
+  REVISION="${DEFAULT_REVISION}"
 else
-  REVISION=$1
+  REVISION="$1"
 fi
 
-# sanity check
+# Sanity check
 git merge-base --is-ancestor $REVISION $PREVIOUS_BRANCH
 
 tmpdir="tmp"

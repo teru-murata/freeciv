@@ -136,6 +136,9 @@ typedef enum req_unchanging_status
 /* req_context-related functions */
 const struct req_context *req_context_empty(void);
 
+void requirements_init(void);
+void requirements_free(void);
+
 /* General requirement functions. */
 struct requirement req_from_str(const char *type, const char *range,
                                 bool survives, bool present, bool quiet,
@@ -161,6 +164,9 @@ bool are_requirements_contradictions(const struct requirement *req1,
 bool req_implies_req(const struct requirement *req1,
                      const struct requirement *req2);
 
+struct requirement *
+req_vec_first_contradiction_in_vec(const struct requirement *req,
+                                   const struct requirement_vector *vec);
 bool does_req_contradicts_reqs(const struct requirement *req,
                                const struct requirement_vector *vec);
 

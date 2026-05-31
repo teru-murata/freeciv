@@ -76,7 +76,8 @@ enum munit {
   MULTIPLIERS,
   ENDGAME,
   SAVE,
-  TOP_CITIES
+  TOP_CITIES,
+  AUDIO
 };
 
 enum delay_order{
@@ -298,6 +299,7 @@ private slots:
   void server_options();
   void messages_options();
   void save_options_now();
+  void save_options_exit();
   void save_game();
   void save_game_as();
   void save_image();
@@ -305,6 +307,8 @@ private slots:
   void load_new_tileset();
   void back_to_menu();
   bool confirm_disruptive_selection();
+  void volume_up();
+  void volume_down();
   void quit_game();
 
   // Help menu

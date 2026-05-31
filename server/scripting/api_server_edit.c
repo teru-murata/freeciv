@@ -267,10 +267,12 @@ bool api_edit_perform_action_unit_vs_city(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) == ATK_CITY, 3,
+                      "Not a city-targeted action", FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, tgt, 4, City, FALSE);
 
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
-  fc_assert_ret_val(action_get_target_kind(paction) == ATK_CITY, FALSE);
   fc_assert_ret_val(!action_has_result(paction, ACTRES_FOUND_CITY), FALSE);
   if (is_action_enabled_unit_on_city(&(wld.map), paction->id, punit, tgt)) {
     return unit_perform_action(unit_owner(punit), punit->id,
@@ -292,11 +294,13 @@ bool api_edit_perform_action_unit_vs_city_impr(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) == ATK_CITY, 3,
+                      "Not a city-targeted action", FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, tgt, 4, City, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, sub_tgt, 5, Building_Type, FALSE);
 
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
-  fc_assert_ret_val(action_get_target_kind(paction) == ATK_CITY, FALSE);
   fc_assert_ret_val(!action_has_result(paction, ACTRES_FOUND_CITY), FALSE);
   if (is_action_enabled_unit_on_city(&(wld.map), paction->id, punit, tgt)) {
     return unit_perform_action(unit_owner(punit), punit->id,
@@ -318,11 +322,13 @@ bool api_edit_perform_action_unit_vs_city_tech(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) == ATK_CITY, 3,
+                      "Not a city-targeted action", FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, tgt, 4, City, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, sub_tgt, 5, Tech_Type, FALSE);
 
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
-  fc_assert_ret_val(action_get_target_kind(paction) == ATK_CITY, FALSE);
   fc_assert_ret_val(!action_has_result(paction, ACTRES_FOUND_CITY), FALSE);
   if (is_action_enabled_unit_on_city(&(wld.map), paction->id, punit, tgt)) {
     return unit_perform_action(unit_owner(punit), punit->id,
@@ -345,10 +351,12 @@ bool api_edit_perform_action_unit_vs_unit(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) == ATK_UNIT, 3,
+                      "Not a unit-targeted action", FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, tgt, 4, Unit, FALSE);
 
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
-  fc_assert_ret_val(action_get_target_kind(paction) == ATK_UNIT, FALSE);
   fc_assert_ret_val(!action_has_result(paction, ACTRES_FOUND_CITY), FALSE);
   if (is_action_enabled_unit_on_unit(nmap, paction->id, punit, tgt)) {
     return unit_perform_action(unit_owner(punit), punit->id,
@@ -372,9 +380,10 @@ bool api_edit_perform_action_unit_vs_tile(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, tgt, 4, Tile, FALSE);
 
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
   switch (action_get_target_kind(paction)) {
   case ATK_STACK:
     enabled = is_action_enabled_unit_on_stack(nmap, paction->id, punit, tgt);
@@ -389,15 +398,18 @@ bool api_edit_perform_action_unit_vs_tile(lua_State *L, Unit *punit,
     break;
   case ATK_CITY:
     /* Not handled here. */
-    fc_assert(action_get_target_kind(paction) != ATK_CITY);
+    LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) != ATK_CITY, 3,
+                        "City-targeted action applied to tile", FALSE);
     break;
   case ATK_UNIT:
     /* Not handled here. */
-    fc_assert(action_get_target_kind(paction) != ATK_UNIT);
+    LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) != ATK_UNIT, 3,
+                        "Unit-targeted action applied to tile", FALSE);
     break;
   case ATK_SELF:
     /* Not handled here. */
-    fc_assert(action_get_target_kind(paction) != ATK_SELF);
+    LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) != ATK_SELF, 3,
+                        "Self-targeted action applied to tile", FALSE);
     break;
   case ATK_COUNT:
     /* Should not exist */
@@ -430,13 +442,14 @@ bool api_edit_perform_action_unit_vs_tile_extra(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, tgt, 4, Tile, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, sub_tgt, 5, string, FALSE);
 
   sub_target = extra_type_by_rule_name(sub_tgt);
   LUASCRIPT_CHECK_ARG(L, sub_target != NULL, 5, "No such extra", FALSE);
 
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
   switch (action_get_target_kind(paction)) {
   case ATK_STACK:
     enabled = is_action_enabled_unit_on_stack(nmap, paction->id, punit, tgt);
@@ -451,15 +464,18 @@ bool api_edit_perform_action_unit_vs_tile_extra(lua_State *L, Unit *punit,
     break;
   case ATK_CITY:
     /* Not handled here. */
-    fc_assert(action_get_target_kind(paction) != ATK_CITY);
+    LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) != ATK_CITY, 3,
+                        "City-targeted action applied to tile", FALSE);
     break;
   case ATK_UNIT:
     /* Not handled here. */
-    fc_assert(action_get_target_kind(paction) != ATK_UNIT);
+    LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) != ATK_UNIT, 3,
+                        "Unit-targeted action applied to tile", FALSE);
     break;
   case ATK_SELF:
     /* Not handled here. */
-    fc_assert(action_get_target_kind(paction) != ATK_SELF);
+    LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) != ATK_SELF, 3,
+                        "Self-targeted action applied to tile", FALSE);
     break;
   case ATK_COUNT:
     /* Should not exist */
@@ -489,9 +505,10 @@ bool api_edit_perform_action_unit_vs_self(lua_State *L, Unit *punit,
   LUASCRIPT_CHECK_STATE(L, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, punit, 2, Unit, FALSE);
   LUASCRIPT_CHECK_ARG_NIL(L, paction, 3, Action, FALSE);
-
-  fc_assert_ret_val(action_get_actor_kind(paction) == AAK_UNIT, FALSE);
-  fc_assert_ret_val(action_get_target_kind(paction) == ATK_SELF, FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_actor_kind(paction) == AAK_UNIT, 3,
+                      "Not a unit-performed action", FALSE);
+  LUASCRIPT_CHECK_ARG(L, action_get_target_kind(paction) == ATK_SELF, 3,
+                      "Not a self-targeted action", FALSE);
   fc_assert_ret_val(!action_has_result(paction, ACTRES_FOUND_CITY), FALSE);
   if (is_action_enabled_unit_on_self(nmap, paction->id, punit)) {
     return unit_perform_action(unit_owner(punit), punit->id,
@@ -775,6 +792,105 @@ void api_edit_remove_building(lua_State *L, City *pcity, Building_Type *impr)
       send_player_info_c(city_owner(pcity), NULL);
     }
   }
+}
+
+/**********************************************************************//**
+  Reduce specialists of given type s. Superspecialists are just reduced,
+  normal specialists are toggled in a way like toggling in the client.
+  Does not place workers on map, just switches to another specialist.
+  Does nothing if there is less than amount specialists s in pcity.
+  Return if given number could be removed/repurposed.
+**************************************************************************/
+bool api_edit_city_reduce_specialists(lua_State *L, City *pcity,
+                                      Specialist *s, int amount)
+{
+  Specialist_type_id from;
+
+  LUASCRIPT_CHECK_STATE(L, FALSE);
+  LUASCRIPT_CHECK_SELF(L, pcity, FALSE);
+  LUASCRIPT_CHECK_ARG_NIL(L, s, 2, Specialist, FALSE);
+  LUASCRIPT_CHECK_ARG(L, amount >= 0, 3, "must be non-negative", FALSE);
+
+  from = specialist_index(s);
+  if (pcity->specialists[from] < amount) {
+    return FALSE;
+  }
+
+  if (is_super_specialist_id(from)) {
+    /* Just reduce superspecialists */
+    pcity->specialists[from] -= amount;
+  } else {
+    /* Toggle normal specialist */
+    Specialist_type_id to = from;
+
+    do {
+      to = (to + 1) % normal_specialist_count();
+    } while (to != from && !city_can_use_specialist(pcity, to));
+
+    if (to == from) {
+      /* We can use only the default specialist */
+      return FALSE;
+    } else {
+      /* City population must be correct */
+      fc_assert_ret_val_msg(pcity->specialists[to] <= amount - MAX_CITY_SIZE,
+                            FALSE, "Wrong specialist number in %s",
+                            city_name_get(pcity));
+      pcity->specialists[from] -= amount;
+      pcity->specialists[to] += amount;
+    }
+  }
+
+  city_refresh(pcity);
+  /* sanity_check_city(pcity); -- hopefully we don't break things here? */
+  send_city_info(city_owner(pcity), pcity);
+
+  return TRUE;
+}
+
+/**********************************************************************//**
+  Add amount specialists of given type s to pcity, return true iff done.
+  For normal specialists, also increases city size at amount.
+  Fails if either pcity does not fulfill s->reqs or it does not have
+  enough space for given specialists or citizens number.
+**************************************************************************/
+bool api_edit_city_add_specialist(lua_State *L, City *pcity,
+                                  Specialist *s, int amount)
+{
+  Specialist_type_id sid;
+  int csize = 0;
+
+  LUASCRIPT_CHECK_STATE(L, FALSE);
+  LUASCRIPT_CHECK_SELF(L, pcity, FALSE);
+  LUASCRIPT_CHECK_ARG_NIL(L, s, 2, Specialist, FALSE);
+  LUASCRIPT_CHECK_ARG(L, amount >= 0, 3, "must be non-negative", FALSE);
+
+  sid = specialist_index(s);
+
+  if (!city_can_use_specialist(pcity, sid)) {
+    /* Can't employ this one */
+    return FALSE;
+  }
+  if (is_super_specialist(s)) {
+    if (pcity->specialists[sid] > MAX_CITY_SIZE - amount) {
+      /* No place for the specialist */
+      return FALSE;
+    }
+    pcity->specialists[sid] += amount;
+    city_refresh(pcity);
+    send_city_info(city_owner(pcity), pcity);
+  } else {
+    csize = city_size_get(pcity);
+
+    if (csize > MAX_CITY_SIZE - amount) {
+      /* No place for the specialist */
+      return FALSE;
+    }
+    city_change_size(pcity, csize + amount, city_owner(pcity), sid, "script");
+    city_refresh(pcity);
+    send_city_info(nullptr, pcity);
+  }
+
+  return TRUE;
 }
 
 /**********************************************************************//**
@@ -1316,7 +1432,8 @@ void api_edit_change_city_size(lua_State *L, City *pcity, int change,
     nationality = city_owner(pcity);
   }
 
-  city_change_size(pcity, city_size_get(pcity) + change, nationality, "script");
+  city_change_size(pcity, city_size_get(pcity) + change, nationality,
+                   -1, "script");
 }
 
 /**********************************************************************//**

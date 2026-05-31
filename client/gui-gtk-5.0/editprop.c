@@ -3686,6 +3686,7 @@ static struct extviewer *extviewer_new(struct objprop *op)
     }
     gtk_widget_set_hexpand(view, TRUE);
     gtk_widget_set_vexpand(view, TRUE);
+    gtk_widget_add_css_class(GTK_WIDGET(view), "large-pixbufs");
 
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrollwin), view);
   }
@@ -4858,6 +4859,7 @@ property_page_new(enum editor_object_type objtype,
   view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(pp->object_store));
   gtk_widget_set_hexpand(view, TRUE);
   gtk_widget_set_vexpand(view, TRUE);
+  gtk_widget_add_css_class(GTK_WIDGET(view), "large-pixbufs");
 
   property_page_objprop_iterate(pp, op) {
     if (!objprop_show_in_listview(op)) {
@@ -5302,7 +5304,7 @@ static void property_page_add_objbinds_from_tile(struct property_page *pp,
 
 /************************************************************************//**
   Set the column value in the list store of the property page.
-  Returns TRUE if data was enetered into the store.
+  Returns TRUE if data was entered into the store.
 
   NB: This must match the conversion in objprop_get_gtype.
 ****************************************************************************/
@@ -5403,7 +5405,7 @@ static bool property_page_set_store_value(struct property_page *pp,
 }
 
 /************************************************************************//**
-  Inserts any objbinds owned by this proprety page into the page's list
+  Inserts any objbinds owned by this property page into the page's list
   store if they are not there already and refreshes all property widgets.
 ****************************************************************************/
 static void property_page_fill_widgets(struct property_page *pp)
@@ -6450,7 +6452,7 @@ void property_editor_reload(struct property_editor *pe,
   lists of patterns. A pattern may be preceded by '!' to have its result
   negated.
 
-  NB: If you change the behaviour of this function, be sure to update
+  NB: If you change the behavior of this function, be sure to update
   the filter tooltip in property_page_new().
 ****************************************************************************/
 static struct property_filter *property_filter_new(const char *filter)
@@ -6524,7 +6526,7 @@ static struct property_filter *property_filter_new(const char *filter)
   a|b&c - Matches all properties whose names contain either an "a",
           or contain both "b" and "c".
 
-  NB: If you change the behaviour of this function, be sure to update
+  NB: If you change the behavior of this function, be sure to update
   the filter tooltip in property_page_new().
 ****************************************************************************/
 static bool property_filter_match(struct property_filter *pf,

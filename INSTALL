@@ -213,6 +213,18 @@ server ('disabled'/'enabled'/'freeciv-web'):
   means that freeciv-web version will be built instead of
   the regular server.
 
+aimodules (array):
+  AI modules to build in to the server. At least one needed.
+  Has no effect if the server is not built.
+   * classic
+   * tex
+   * stub
+  Default is to build classic and tex.
+
+dynaimod (boolean):
+  Whether to build im support for dynamic loading of AI modules.
+  Default is not to build the support.
+
 appimage (boolean):
   Make build suitable for AppImage packaging. This affects paths from
   which various resources are looked from, and produces build that
@@ -263,6 +275,8 @@ META_URL             - URL of the default metaserver
 MODPACK_LIST_URL     - URL of the default modpack list
 FREECIV_STORAGE_DIR  - Directory where freeciv stores user files
 FREECIV_DEFAULT_PORT - Default port of the server
+FREECIV_TESTMATIC    - 'yes' or 'no' to have testmatic support built in
+FREECIV_HOMEPAGE     - Fork's homepage URL
 
 
 run.sh

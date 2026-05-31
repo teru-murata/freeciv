@@ -51,6 +51,7 @@
 #include "spaceship.h"
 #include "specialist.h"
 #include "style.h"
+#include "tiledef.h"
 #include "traderoutes.h"
 #include "unit.h"
 #include "unitlist.h"
@@ -782,7 +783,9 @@ void handle_city_info(const struct packet_city_info *packet)
   }
   specialist_type_iterate(sp) {
     pcity->specialists[sp] = packet->specialists[sp];
-    city_size_add(pcity, pcity->specialists[sp]);
+    if (is_normal_specialist_id(sp)) {
+      city_size_add(pcity, pcity->specialists[sp]);
+    }
   } specialist_type_iterate_end;
 
   if (city_size_get(pcity) != packet->size) {
@@ -862,6 +865,9 @@ void handle_city_info(const struct packet_city_info *packet)
   pcity->did_sell = packet->did_sell;
   pcity->was_happy = packet->was_happy;
   pcity->had_famine = packet->had_famine;
+
+  pcity->anarchy = packet->anarchy;
+  pcity->rapture = packet->rapture;
 
   pcity->turn_founded = packet->turn_founded;
   pcity->turn_last_built = packet->turn_last_built;
@@ -973,7 +979,7 @@ void handle_city_info(const struct packet_city_info *packet)
 
   /* Update caravan dialog */
   if ((production_changed || shield_stock_changed)
-      && action_selection_target_city() == pcity->id) {   
+      && action_selection_target_city() == pcity->id) {
     dsend_packet_unit_get_actions(&client.conn,
                                   action_selection_actor_unit(),
                                   action_selection_target_unit(),
@@ -1049,7 +1055,7 @@ static void city_packet_common(struct city *pcity, struct tile *pcenter,
     }
 
     players_iterate(pp) {
-      unit_list_iterate(pp->units, punit) { 
+      unit_list_iterate(pp->units, punit) {
 	if (punit->homecity == pcity->id) {
           unit_list_prepend(pcity->units_supported, punit);
         }
@@ -1244,7 +1250,7 @@ void handle_city_short_info(const struct packet_city_short_info *packet)
     }
 
     city_name_set(pcity, packet->name);
-    
+
     memset(pcity->feel, 0, sizeof(pcity->feel));
     memset(pcity->specialists, 0, sizeof(pcity->specialists));
   }
@@ -1275,6 +1281,9 @@ void handle_city_short_info(const struct packet_city_short_info *packet)
 
   pcity->client.happy = packet->happy;
   pcity->client.unhappy = packet->unhappy;
+
+  pcity->rapture = 0;
+  pcity->anarchy = 0;
 
   improvement_iterate(pimprove) {
     /* Don't update the non-visible improvements, they could hide the
@@ -1790,7 +1799,7 @@ static bool handle_unit_packet_common(struct unit *packet_unit)
       repaint_unit = TRUE;
 
       /* Wakeup Focus */
-      if (gui_options.wakeup_focus 
+      if (gui_options.wakeup_focus
           && plr != nullptr
           && is_human(plr)
           && owner == plr
@@ -1983,6 +1992,7 @@ static bool handle_unit_packet_common(struct unit *packet_unit)
       punit->done_moving = packet_unit->done_moving;
       check_focus = TRUE;
     }
+    punit->carrying = packet_unit->carrying;
 
     /* This won't change punit; it enqueues the call for later handling. */
     agents_unit_changed(punit);
@@ -2342,7 +2352,7 @@ void handle_game_info(const struct packet_game_info *pinfo)
   if (update_aifill_button || update_ai_skill_level) {
     update_start_page();
   }
-  
+
   if (can_client_change_view()) {
     update_info_label();
   }
@@ -2909,7 +2919,7 @@ void handle_conn_info(const struct packet_conn_info *pinfo)
             pinfo->observer, (int) pinfo->access_level);
   log_debug("conn_info \"%s\" \"%s\" \"%s\"",
             pinfo->username, pinfo->addr, pinfo->capability);
-  
+
   if (!pinfo->used) {
     /* Forget the connection */
     if (!pconn) {
@@ -3459,7 +3469,7 @@ void handle_tile_info(const struct packet_tile_info *packet)
   }
 
   if (known_changed || tile_changed) {
-    /* 
+    /*
      * A tile can only change if it was known before and is still
      * known. In the other cases the tile is new or removed.
      */
@@ -3745,6 +3755,7 @@ void handle_ruleset_unit(const struct packet_ruleset_unit *p)
   u->uclass             = uclass_by_number(p->unit_class_id);
   u->build_cost         = p->build_cost;
   u->pop_cost           = p->pop_cost;
+  u->spec_type          = specialist_by_number(p->spectype_id);
   u->attack_strength    = p->attack_strength;
   u->defense_strength   = p->defense_strength;
   u->move_rate          = p->move_rate;
@@ -4115,6 +4126,7 @@ void handle_ruleset_government(const struct packet_ruleset_government *p)
   sz_strlcpy(gov->sound_str, p->sound_str);
   sz_strlcpy(gov->sound_alt, p->sound_alt);
   sz_strlcpy(gov->sound_alt2, p->sound_alt2);
+  gov->flags = p->flags;
 
   PACKET_STRVEC_EXTRACT(gov->helptext, p->helptext);
 
@@ -4134,6 +4146,32 @@ void handle_ruleset_government_ruler_title
   (void) government_ruler_title_new(gov, nation_by_number(packet->nation),
                                     packet->male_title,
                                     packet->female_title);
+}
+
+/************************************************************************//**
+  Packet ruleset_gov_flag handler.
+****************************************************************************/
+void handle_ruleset_gov_flag(const struct packet_ruleset_gov_flag *p)
+{
+  const char *flagname;
+  const char *helptxt;
+
+  fc_assert_ret_msg(p->id >= GOVF_USER_FLAG_1 && p->id <= GOVF_LAST_USER_FLAG,
+                    "Bad user flag %d.", p->id);
+
+  if (p->name[0] == '\0') {
+    flagname = nullptr;
+  } else {
+    flagname = p->name;
+  }
+
+  if (p->helptxt[0] == '\0') {
+    helptxt = nullptr;
+  } else {
+    helptxt = p->helptxt;
+  }
+
+  set_user_gov_flag_name(p->id, flagname, helptxt);
 }
 
 /************************************************************************//**
@@ -4195,11 +4233,18 @@ void handle_ruleset_terrain(const struct packet_ruleset_terrain *p)
   pterrain->irrigation_time = p->irrigation_time;
   pterrain->mining_shield_incr = p->mining_shield_incr;
   pterrain->mining_time = p->mining_time;
-  if (p->animal < 0) {
-    pterrain->animal = NULL;
+
+  pterrain->num_animals = p->num_animals;
+  if (p->num_animals == 0) {
+    pterrain->animals = nullptr;
   } else {
-    pterrain->animal = utype_by_number(p->animal);
+    pterrain->animals = fc_calloc(p->num_animals,
+                                  sizeof(*pterrain->animals));
+    for (j = 0; j < p->num_animals; j++) {
+      pterrain->animals[j] = utype_by_number(p->animals[j]);
+    }
   }
+
   pterrain->transform_result = terrain_by_number(p->transform_result);
   pterrain->transform_time = p->transform_time;
   pterrain->placing_time = p->placing_time;
@@ -4463,6 +4508,24 @@ void handle_ruleset_road(const struct packet_ruleset_road *p)
 }
 
 /************************************************************************//**
+  Handle a packet about a particular tiledef type.
+****************************************************************************/
+void handle_ruleset_tiledef(const struct packet_ruleset_tiledef *p)
+{
+  struct tiledef *td = tiledef_by_number(p->id);
+
+  fc_assert_ret_msg(td != nullptr, "Bad tiledef %d.", p->id);
+
+  names_set(&td->name, nullptr, p->name, p->rule_name);
+
+  extra_type_iterate(pextra) {
+    if (BV_ISSET(p->extras, extra_index(pextra))) {
+      extra_type_list_append(td->extras, pextra);
+    }
+  } extra_type_iterate_end;
+}
+
+/************************************************************************//**
   Handle a packet about a particular goods type.
 ****************************************************************************/
 void handle_ruleset_goods(const struct packet_ruleset_goods *p)
@@ -4697,7 +4760,7 @@ void handle_ruleset_nation(const struct packet_ruleset_nation *packet)
   }
 
   /* set later by PACKET_NATION_AVAILABILITY */
-  pnation->client.is_pickable = FALSE; 
+  pnation->client.is_pickable = FALSE;
   pnation->is_playable = packet->is_playable;
   pnation->barb_type = packet->barbarian_type;
 
@@ -5739,4 +5802,5 @@ void handle_city_update_counters(const struct packet_city_update_counters *packe
 **************************************************************************/
 void handle_sync_serial_reply(int serial)
 {
+  options_sync_reply(serial);
 }

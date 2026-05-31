@@ -107,8 +107,8 @@ fc_shortcut default_shortcuts[] = {
     _("Auto Explore") },
   {SC_PATROL, Qt::Key_Q, Qt::AllButtons, Qt::NoModifier,
     _("Patrol") },
-  {SC_UNSENTRY_TILE, Qt::Key_D, Qt::AllButtons,
-    Qt::ShiftModifier | Qt::ControlModifier, _("Unsentry All On Tile") },
+  {SC_UNSENTRY_TILE, Qt::Key_S, Qt::AllButtons,
+    Qt::ShiftModifier, _("Unsentry All On Tile") },
   {SC_DO, Qt::Key_D, Qt::AllButtons, Qt::NoModifier, _("Do...") },
   {SC_UPGRADE_UNIT, Qt::Key_U, Qt::AllButtons, Qt::ShiftModifier,
     _("Upgrade") },
@@ -527,7 +527,8 @@ fc_sc_button::fc_sc_button(): QPushButton()
 **************************************************************************/
 fc_sc_button::fc_sc_button(fc_shortcut *s): QPushButton()
 {
-  sc_orig = s;
+  fc_shortcut *sc_orig = s;
+
   sc = new fc_shortcut;
   sc->id = sc_orig->id;
   sc->key = sc_orig->key;

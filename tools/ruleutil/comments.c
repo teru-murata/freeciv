@@ -38,6 +38,7 @@ static struct {
   char *extras;
   char *bases;
   char *roads;
+  char *tiledefs;
   char *styles;
   char *citystyles;
   char *musicstyles;
@@ -51,6 +52,7 @@ static struct {
   char *uflags_extra;
   char *uflags_tech;
   char *uflags_building;
+  char *uflags_government;
   char *trade_settings;
   char *goods;
   char *actions;
@@ -151,6 +153,7 @@ bool comments_load(void)
   comment_load(comments_storage.extras, comment_file, "typedoc.extras");
   comment_load(comments_storage.bases, comment_file, "typedoc.bases");
   comment_load(comments_storage.roads, comment_file, "typedoc.roads");
+  comment_load(comments_storage.tiledefs, comment_file, "typedoc.tiledefs");
   comment_load(comments_storage.styles, comment_file, "typedoc.styles");
   comment_load(comments_storage.citystyles,
                comment_file, "typedoc.citystyles");
@@ -174,6 +177,8 @@ bool comments_load(void)
                comment_file, "uflag_types.tech");
   comment_load(comments_storage.uflags_building,
                comment_file, "uflag_types.building");
+  comment_load(comments_storage.uflags_government,
+               comment_file, "uflag_types.government");
   comment_load(comments_storage.trade_settings,
                comment_file, "typedoc.trade_settings");
   comment_load(comments_storage.goods, comment_file, "typedoc.goods");
@@ -408,6 +413,14 @@ void comment_roads(struct section_file *sfile)
 }
 
 /**********************************************************************//**
+  Write tiledefs header.
+**************************************************************************/
+void comment_tiledefs(struct section_file *sfile)
+{
+  comment_write(sfile, comments_storage.tiledefs, "Tiledefs");
+}
+
+/**********************************************************************//**
   Write styles header.
 **************************************************************************/
 void comment_styles(struct section_file *sfile)
@@ -509,6 +522,14 @@ void comment_uflags_tech(struct section_file *sfile)
 void comment_uflags_building(struct section_file *sfile)
 {
   comment_entry_write(sfile, comments_storage.uflags_building, "control");
+}
+
+/**********************************************************************//**
+  Write header for government user flags.
+**************************************************************************/
+void comment_uflags_government(struct section_file *sfile)
+{
+  comment_entry_write(sfile, comments_storage.uflags_government, "control");
 }
 
 /**********************************************************************//**

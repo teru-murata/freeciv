@@ -149,7 +149,7 @@ pythagorean_diagonal = FALSE
 ;   - "extra"            - Name of the extra
 ;   - "removal_time"     - Time for cleaning activities (0 = impossible)
 ;                          Nonzero values only affect extras with removal_time 0.
-; animal               = unit type that can appear as animal on the terrain
+; animals              = list of unit types that can appear as animal on the terrain
 ; warmer_wetter_result = result of global warming for wet terrains; one of:
 ;                        "no"  -- no change; does not count for warming
 ;                        "yes" -- no change; counts for warming
@@ -242,7 +242,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "no"
 cooler_wetter_result = "no"
@@ -289,7 +288,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "no"
 cooler_wetter_result = "no"
@@ -338,7 +336,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "Swamp"
 warmer_drier_result  = "no"
 cooler_wetter_result = "no"
@@ -388,7 +385,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "Jungle"
 warmer_drier_result  = "Desert"
 cooler_wetter_result = "no"
@@ -439,7 +435,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "Swamp"
 warmer_drier_result  = "Desert"
 cooler_wetter_result = "Desert"
@@ -487,7 +482,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "no"
 cooler_wetter_result = "no"
@@ -536,7 +530,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "no"
 cooler_wetter_result = "Desert"
@@ -586,7 +579,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "no"
 cooler_wetter_result = "no"
@@ -634,7 +626,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "Swamp"
 warmer_drier_result  = "Desert"
 cooler_wetter_result = "Desert"
@@ -684,7 +675,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "Desert"
 cooler_wetter_result = "no"
@@ -735,7 +725,6 @@ extra_settings       =
     { "extra", "removal_time"
       "Pollution", 3
     }
-animal               = "None"
 warmer_wetter_result = "no"
 warmer_drier_result  = "no"
 cooler_wetter_result = "Glacier"
@@ -925,7 +914,7 @@ ui_name_base_airbase = _("?gui_type:Build Airforce base")
 ; Bases and roads have additional sections for their specific features below.
 ;
 ;
-; Extra types:
+; Extra types, there can be up to 250:
 ;
 ; name                    = translatable name as seen by user
 ; rule_name               = (optional) internal name for savegames, rulesets
@@ -1813,3 +1802,26 @@ trade_incr_const = 1
 compat_special = "River"
 gui_type       = "Other"
 flags          = "River", "UnrestrictedInfra"
+
+
+; /* <-- avoid gettext warnings
+;
+; Tiledef types, there can be up to 8:
+;
+; The actual tag used (the * in [tiledef_*]) must be unique for each tiledef,
+; and may be used in debug output when reading this file.
+;
+;
+; name                 = translatable name as seen by user
+; rule_name            = (optional) internal name for savegames, rulesets
+;                        etc; if not present, "name" is used for this
+;                        purpose too. Since the name used in savegames must
+;                        not change, if you want to rename an item after a
+;                        ruleset has been released, you should set
+;                        "rule_name" to the original value of "name".
+; terrain_flag         = Flag that terrain on the tile must have
+;                        to satisfy tiledef requirements.
+; extras               = List of extras that the tile must have
+;                        to satisfy tiledef requirements.
+;
+; */ <-- avoid gettext warnings

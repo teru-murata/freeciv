@@ -22,6 +22,37 @@
 
 #include "fcthread.h"
 
+static at_thread_exit_cb *ate_cb = nullptr;
+
+/*******************************************************************//**
+  Register callback to be called whenever a thread finishes.
+  This can be called only once. Latter calls will cause an error message
+  and return FALSE.
+***********************************************************************/
+bool register_at_thread_exit_callback(at_thread_exit_cb *cb)
+{
+  if (ate_cb != nullptr) {
+    log_error("Trying to register multiple at_thread_exit callbacks.");
+    log_error("That's not supported yet.");
+
+    return FALSE;
+  }
+
+  ate_cb = cb;
+
+  return TRUE;
+}
+
+/*******************************************************************//**
+  Called at thread exit by all the thread implementations.
+***********************************************************************/
+static void at_thread_exit(void)
+{
+  if (ate_cb != nullptr) {
+    ate_cb();
+  }
+}
+
 #ifdef FREECIV_C11_THR
 
 struct fc_thread_wrap_data {
@@ -40,6 +71,8 @@ static int fc_thread_wrapper(void *arg)
   data->func(data->arg);
 
   free(data);
+
+  at_thread_exit();
 
   return EXIT_SUCCESS;
 }
@@ -71,6 +104,22 @@ void fc_thread_wait(fc_thread *thread)
   int *return_value = nullptr;
 
   thrd_join(*thread, return_value);
+}
+
+/*******************************************************************//**
+  Get thread id
+***********************************************************************/
+fc_thread_id fc_thread_self(void)
+{
+  return thrd_current();
+}
+
+/*******************************************************************//**
+  Tell if two threads are the same
+***********************************************************************/
+bool fc_threads_equal(fc_thread_id thr1, fc_thread_id thr2)
+{
+  return thrd_equal(thr1, thr2);
 }
 
 /*******************************************************************//**
@@ -156,6 +205,8 @@ static void *fc_thread_wrapper(void *arg)
 
   free(data);
 
+  at_thread_exit();
+
   return nullptr;
 }
 
@@ -194,6 +245,22 @@ void fc_thread_wait(fc_thread *thread)
   void **return_value = nullptr;
 
   pthread_join(*thread, return_value);
+}
+
+/*******************************************************************//**
+  Get thread id
+***********************************************************************/
+fc_thread_id fc_thread_self(void)
+{
+  return pthread_self();
+}
+
+/*******************************************************************//**
+  Tell if two threads are the same
+***********************************************************************/
+bool fc_threads_equal(fc_thread_id thr1, fc_thread_id thr2)
+{
+  return pthread_equal(thr1, thr2);
 }
 
 /*******************************************************************//**
@@ -286,6 +353,8 @@ static DWORD WINAPI fc_thread_wrapper(LPVOID arg)
 
   free(data);
 
+  at_thread_exit();
+
   return 0;
 }
 
@@ -324,6 +393,22 @@ void fc_thread_wait(fc_thread *thread)
   }
 
   CloseHandle(*thread);
+}
+
+/*******************************************************************//**
+  Get thread id
+***********************************************************************/
+fc_thread_id fc_thread_self(void)
+{
+  return GetCurrentThreadId();
+}
+
+/*******************************************************************//**
+  Tell if two threads are the same
+***********************************************************************/
+bool fc_threads_equal(fc_thread_id thr1, fc_thread_id thr2)
+{
+  return thr1 == thr2;
 }
 
 /*******************************************************************//**

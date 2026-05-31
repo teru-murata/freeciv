@@ -60,6 +60,7 @@
 #include "specialist.h"
 #include "style.h"
 #include "tech.h"
+#include "tiledef.h"
 #include "traderoutes.h"
 #include "unit.h"
 #include "unittype.h"
@@ -102,8 +103,10 @@
 #define BASE_SECTION_PREFIX "base_"
 #define ROAD_SECTION_PREFIX "road_"
 #define RESOURCE_SECTION_PREFIX "resource_"
+#define TILEDEF_SECTION_PREFIX "tiledef_"
 #define GOODS_SECTION_PREFIX "goods_"
 #define SPECIALIST_SECTION_PREFIX "specialist_"
+#define SUPER_SPECIALIST_SECTION_PREFIX "super_specialist_"
 #define TERRAIN_SECTION_PREFIX "terrain_"
 #define UNIT_CLASS_SECTION_PREFIX "unitclass_"
 #define UNIT_SECTION_PREFIX "unit_"
@@ -117,7 +120,7 @@
 #define check_name(name) (check_strlen(name, MAX_LEN_NAME, NULL))
 #define check_cityname(name) (check_strlen(name, MAX_LEN_CITYNAME, NULL))
 
-/* avoid re-reading files */
+/* Avoid re-reading files */
 static const char name_too_long[] = "Name \"%s\" too long; truncating.";
 #define MAX_SECTION_LABEL 64
 #define section_strlcpy(dst, src) \
@@ -127,6 +130,7 @@ static char *terrain_sections = NULL;
 static char *extra_sections = NULL;
 static char *base_sections = NULL;
 static char *road_sections = NULL;
+static char *tiledef_sections = nullptr;
 
 static struct requirement_vector reqs_list;
 
@@ -193,6 +197,7 @@ static void send_ruleset_resources(struct conn_list *dest);
 static void send_ruleset_extras(struct conn_list *dest);
 static void send_ruleset_bases(struct conn_list *dest);
 static void send_ruleset_roads(struct conn_list *dest);
+static void send_ruleset_tiledefs(struct conn_list *dest);
 static void send_ruleset_goods(struct conn_list *dest);
 static void send_ruleset_governments(struct conn_list *dest);
 static void send_ruleset_styles(struct conn_list *dest);
@@ -206,6 +211,13 @@ static bool load_ruleset_veteran(struct section_file *file,
                                  const char *path,
                                  struct veteran_system **vsystem, char *err,
                                  size_t err_len);
+static bool load_specialist(const struct section *psection,
+                            struct specialist *s,
+                            struct section_file *file);
+static int secfile_lookup_int_default_min_max(struct section_file *file,
+                                              int def, int min, int max,
+                                              const char *path, ...)
+                                              fc__attribute((__format__ (__printf__, 5, 6)));
 
 char *script_buffer = NULL;
 char *parser_buffer = NULL;
@@ -1309,14 +1321,14 @@ static bool load_game_names(struct section_file *file,
   const char *filename = secfile_name(file);
   bool ok = TRUE;
 
-  /* section: datafile */
+  /* Section: datafile */
   compat->version = rscompat_check_capabilities(file, filename, compat);
   if (compat->version <= 0) {
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   sec = secfile_sections_by_name_prefix(file, ACHIEVEMENT_SECTION_PREFIX);
   nval = (NULL != sec ? section_list_size(sec) : 0);
@@ -1441,8 +1453,8 @@ static bool load_action_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* Unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   return ok;
 }
@@ -1466,8 +1478,8 @@ static bool load_tech_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   /* User tech flag names */
   for (i = 0; (flag = secfile_lookup_str_default(file, NULL, "control.flags%d.name", i)) ;
@@ -1794,8 +1806,8 @@ static bool load_unit_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   /* User unit flag names */
   for (i = 0; (flag = secfile_lookup_str_default(file, NULL, "control.flags%d.name", i)) ;
@@ -2246,8 +2258,6 @@ static bool load_ruleset_units(struct section_file *file,
                                  "%s.vision_radius_sq", sec_name)
           || !secfile_lookup_int(file, &u->transport_capacity,
                                  "%s.transport_cap", sec_name)
-          || !secfile_lookup_int(file, &u->hp,
-                                 "%s.hitpoints", sec_name)
           || !secfile_lookup_int(file, &u->firepower,
                                  "%s.firepower", sec_name)
           || !secfile_lookup_int(file, &u->fuel,
@@ -2258,6 +2268,13 @@ static bool load_ruleset_units(struct section_file *file,
         ok = FALSE;
         break;
       }
+      u->hp
+        = secfile_lookup_int_default_min_max(file,
+                                             RS_DEFAULT_HP,
+                                             RS_MIN_HP,
+                                             RS_MAX_HP,
+                                             "%s.hitpoints", sec_name);
+
       u->move_rate *= SINGLE_MOVE;
 
       if (u->firepower <= 0) {
@@ -2402,6 +2419,22 @@ static bool load_ruleset_units(struct section_file *file,
                                                  "%s.city_slots", sec_name);
       u->city_size = secfile_lookup_int_default(file, 1,
                                                 "%s.city_size", sec_name);
+      if ((sval
+           = secfile_lookup_str_default(file, nullptr, "%s.specialist", sec_name))) {
+        if (!(u->spec_type = specialist_by_rule_name(sval))) {
+          ruleset_error(nullptr, LOG_ERROR,
+                        "\"%s\" unit_type \"%s\":"
+                        " bad specialist \"%s\".",
+                        filename, utype_rule_name(u), sval);
+          ok = FALSE;
+        }
+      } else {
+        /* Specialists must have been processed before */
+        fc_assert_action(DEFAULT_SPECIALIST >= 0
+                         && specialist_by_number(DEFAULT_SPECIALIST),
+                         ok = FALSE; break);
+        u->spec_type = specialist_by_number(DEFAULT_SPECIALIST);
+      }
 
       sval = secfile_lookup_str_default(file, transp_def_type_name(TDT_ALIGHT),
                                         "%s.tp_defense", sec_name);
@@ -2535,8 +2568,8 @@ static bool load_building_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   /* The names: */
   sec = secfile_sections_by_name_prefix(file, BUILDING_SECTION_PREFIX);
@@ -2741,8 +2774,8 @@ static bool load_terrain_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   /* User terrain flag names */
   for (i = 0; (flag = secfile_lookup_str_default(file, NULL, "control.flags%d.name", i)) ;
@@ -2831,7 +2864,7 @@ static bool load_terrain_names(struct section_file *file,
   if (ok) {
     game.control.terrain_count = nval;
 
-    /* avoid re-reading files */
+    /* Avoid re-reading files */
     if (terrain_sections) {
       free(terrain_sections);
     }
@@ -2853,7 +2886,7 @@ static bool load_terrain_names(struct section_file *file,
   section_list_destroy(sec);
   sec = NULL;
 
-  /* extra names */
+  /* Extra names */
 
   if (ok) {
     sec = secfile_sections_by_name_prefix(file, EXTRA_SECTION_PREFIX);
@@ -3047,6 +3080,46 @@ static bool load_terrain_names(struct section_file *file,
                       "Resource section %s does not list extra this resource belongs to.",
                       sec_name);
         ok = FALSE;
+      }
+    }
+  }
+
+  section_list_destroy(sec);
+  sec = nullptr;
+
+  /* Tiledef names */
+
+  if (ok) {
+    sec = secfile_sections_by_name_prefix(file, TILEDEF_SECTION_PREFIX);
+    nval = (NULL != sec ? section_list_size(sec) : 0);
+    if (nval > MAX_TILEDEFS) {
+      ruleset_error(NULL, LOG_ERROR,
+                    "\"%s\": Too many tiledefs (%d, max %d)",
+                    filename, nval, MAX_TILEDEFS);
+      ok = FALSE;
+    }
+  }
+
+  if (ok) {
+    int idx;
+
+    game.control.num_tiledef_types = nval;
+
+    if (tiledef_sections) {
+      free(tiledef_sections);
+    }
+    tiledef_sections = fc_calloc(nval, MAX_SECTION_LABEL);
+
+    if (ok) {
+      for (idx = 0; idx < nval; idx++) {
+        const char *sec_name = section_name(section_list_get(sec, idx));
+        struct tiledef *td = tiledef_by_number(idx);
+
+        if (!ruleset_load_names(&td->name, NULL, file, sec_name)) {
+          ok = FALSE;
+          break;
+        }
+        section_strlcpy(&tiledef_sections[idx * MAX_SECTION_LABEL], sec_name);
       }
     }
   }
@@ -3349,10 +3422,24 @@ static bool load_ruleset_terrain(struct section_file *file,
         break;
       }
 
-      if (!lookup_unit_type(file, tsection, "animal",
-                            &pterrain->animal, filename,
-                            rule_name_get(&pterrain->name))) {
-        ok = FALSE;
+      res = secfile_lookup_str_vec(file, &nval, "%s.animals", tsection);
+      pterrain->num_animals = nval;
+      if (pterrain->num_animals == 0) {
+        pterrain->animals = nullptr;
+      } else {
+        pterrain->animals = fc_calloc(pterrain->num_animals,
+                                      sizeof(*pterrain->animals));
+        for (j = 0; j < pterrain->num_animals; j++) {
+          pterrain->animals[j] = unit_type_by_rule_name(res[j]);
+          if (pterrain->animals[j] == NULL) {
+            ok = FALSE;
+            break;
+          }
+        }
+      }
+      free(res);
+      res = NULL;
+      if (!ok) {
         break;
       }
 
@@ -4196,6 +4283,65 @@ static bool load_ruleset_terrain(struct section_file *file,
   }
 
   if (ok) {
+    /* Tiledef details */
+    tiledef_iterate(td) {
+      int tdidx = tiledef_index(td);
+      const char *section = &tiledef_sections[tdidx * MAX_SECTION_LABEL];
+      const char **slist;
+      int ej;
+      const char *flag_name;
+
+      flag_name = secfile_lookup_str_default(file, nullptr,
+                                             "%s.terrain_flag", section);
+
+      if (flag_name == nullptr) {
+        td->terr_flag = terrain_flag_id_invalid();
+      } else {
+        td->terr_flag = terrain_flag_id_by_name(flag_name, fc_strcasecmp);
+
+        if (!terrain_flag_id_is_valid(td->terr_flag)) {
+          ruleset_error(nullptr, LOG_ERROR,
+                        "%s: Invalid terrain flag %s.",
+                        section, flag_name);
+          ok = FALSE;
+          break;
+        }
+      }
+
+      slist = secfile_lookup_str_vec(file, &nval, "%s.extras", section);
+      for (ej = 0; ej < nval; ej++) {
+        const char *sval = slist[ej];
+        struct extra_type *pextra = extra_type_by_rule_name(sval);
+
+        if (pextra != nullptr) {
+          extra_type_list_iterate(td->extras, old_extra) {
+            if (pextra == old_extra) {
+              ruleset_error(nullptr, LOG_ERROR,
+                            "%s: Duplicate extra %s.",
+                            section, extra_rule_name(pextra));
+              ok = FALSE;
+              break;
+            }
+          } extra_type_list_iterate_end;
+
+          if (ok) {
+            extra_type_list_append(td->extras, pextra);
+          }
+        } else {
+          ruleset_error(nullptr, LOG_ERROR,
+                        "%s: Unknown extra name \"%s\".",
+                        section, sval);
+          ok = FALSE;
+        }
+
+        if (!ok) {
+          break;
+        }
+      }
+    } tiledef_iterate_end;
+  }
+
+  if (ok) {
     secfile_check_unused(file);
   }
 
@@ -4213,13 +4359,15 @@ static bool load_government_names(struct section_file *file,
   struct section_list *sec;
   const char *filename = secfile_name(file);
   bool ok = TRUE;
+  const char *flag;
+  int i;
 
   if (!rscompat_check_cap_and_version(file, filename, compat)) {
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   sec = secfile_sections_by_name_prefix(file, GOVERNMENT_SECTION_PREFIX);
   if (NULL == sec || 0 == (nval = section_list_size(sec))) {
@@ -4280,6 +4428,34 @@ static bool load_government_names(struct section_file *file,
     }
   }
 
+  /* User government flag names */
+  for (i = 0;
+       (flag = secfile_lookup_str_default(file, nullptr,
+                                          "control.flags%d.name",
+                                          i));
+       i++) {
+    const char *helptxt = secfile_lookup_str_default(file, nullptr,
+        "control.flags%d.helptxt", i);
+
+    if (gov_flag_id_by_name(flag, fc_strcasecmp)
+        != gov_flag_id_invalid()) {
+      ruleset_error(nullptr, LOG_ERROR,
+                    "\"%s\": Duplicate government flag name '%s'",
+                    filename, flag);
+      ok = FALSE;
+      break;
+    }
+    if (i > MAX_NUM_USER_GOVERNMENT_FLAGS) {
+      ruleset_error(NULL, LOG_ERROR,
+                    "\"%s\": Too many user government flags!",
+                    filename);
+      ok = FALSE;
+      break;
+    }
+
+    set_user_gov_flag_name(GOVF_USER_FLAG_1 + i, flag, helptxt);
+  }
+
   section_list_destroy(sec);
 
   return ok;
@@ -4313,6 +4489,10 @@ static bool load_ruleset_governments(struct section_file *file,
       const char *sec_name = section_name(section_list_get(sec, i));
       struct requirement_vector *reqs
         = lookup_req_list(file, sec_name, "reqs", government_rule_name(g));
+      const char **slist;
+      int j;
+      const char *sval;
+      size_t nval;
 
       if (reqs == NULL) {
         ok = FALSE;
@@ -4343,6 +4523,24 @@ static bool load_ruleset_governments(struct section_file *file,
                  secfile_lookup_str_default(file, "-", "%s.sound_alt", sec_name));
       sz_strlcpy(g->sound_alt2,
                  secfile_lookup_str_default(file, "-", "%s.sound_alt2", sec_name));
+
+      slist = secfile_lookup_str_vec(file, &nval, "%s.flags", sec_name);
+      BV_CLR_ALL(g->flags);
+      for (j = 0; j < nval; j++) {
+        enum gov_flag_id flag;
+
+        sval = slist[j];
+        flag = gov_flag_id_by_name(sval, fc_strcasecmp);
+        if (!gov_flag_id_is_valid(flag)) {
+          ruleset_error(NULL, LOG_ERROR, "\"%s\" government \"%s\": unknown flag \"%s\".",
+                        filename, government_rule_name(g), sval);
+          ok = FALSE;
+          break;
+        } else {
+          BV_SET(g->flags, flag);
+        }
+      }
+      free(slist);
 
       g->helptext = lookup_strvec(file, sec_name, "helptext");
     } governments_iterate_end;
@@ -4556,8 +4754,8 @@ static bool load_nation_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   sec = secfile_sections_by_name_prefix(file, NATION_SECTION_PREFIX);
   if (NULL == sec) {
@@ -5594,8 +5792,8 @@ static bool load_style_names(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   sec = secfile_sections_by_name_prefix(file, STYLE_SECTION_PREFIX);
   if (NULL == sec) {
@@ -5821,76 +6019,101 @@ static bool load_muuk_as_action_auto(struct section_file *file,
 }
 
 /**********************************************************************//**
+  Load a single specialist or superspecialist section.
+  Return if everything ran ok
+**************************************************************************/
+static bool load_specialist(const struct section *psection,
+                            struct specialist *s,
+                            struct section_file *file)
+{
+  struct requirement_vector *reqs;
+  const char *sec_name = section_name(psection);
+  const char *item, *tag;
+
+  if (!ruleset_load_names(&s->name, nullptr, file, sec_name)) {
+    return FALSE;
+  }
+
+  item = secfile_lookup_str_default(file, untranslated_name(&s->name),
+                                    "%s.short_name", sec_name);
+  name_set(&s->abbreviation, nullptr, item);
+
+  tag = secfile_lookup_str(file, "%s.graphic", sec_name);
+  if (nullptr == tag) {
+    ruleset_error(nullptr, LOG_ERROR,
+                  "\"%s\": No graphic tag for specialist at %s.",
+                  secfile_name(file), sec_name);
+    return FALSE;
+  }
+  sz_strlcpy(s->graphic_str, tag);
+  sz_strlcpy(s->graphic_alt,
+             secfile_lookup_str_default(file, "-",
+                                        "%s.graphic_alt", sec_name));
+
+  reqs = lookup_req_list(file, sec_name, "reqs", specialist_rule_name(s));
+  if (nullptr == reqs) {
+    return FALSE;
+  }
+  requirement_vector_copy(&s->reqs, reqs);
+
+  s->helptext = lookup_strvec(file, sec_name, "helptext");
+
+  return TRUE;
+}
+
+/**********************************************************************//**
   Load cities.ruleset file
 **************************************************************************/
 static bool load_ruleset_cities(struct section_file *file,
                                 struct rscompat_info *compat)
 {
   const char *filename = secfile_name(file);
-  const char *item;
-  struct section_list *sec;
+  struct section_list *sec, *ssec = nullptr;
+  int specs_count;
   bool ok = TRUE;
+  int i = 0;
 
   if (!rscompat_check_cap_and_version(file, filename, compat)) {
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   /* Specialist options */
   sec = secfile_sections_by_name_prefix(file, SPECIALIST_SECTION_PREFIX);
+
   if (!sec) {
-    ruleset_error(NULL, LOG_ERROR, "\"%s\": No specialists.", filename);
+    ruleset_error(nullptr, LOG_ERROR, "\"%s\": No normal specialists.", filename);
+
     ok = FALSE;
-  } else if (section_list_size(sec) >= SP_MAX) {
-    ruleset_error(NULL, LOG_ERROR,
-                  "\"%s\": Too many specialists (%d, max %d).",
-                  filename, section_list_size(sec), SP_MAX);
-    ok = FALSE;
+  } else {
+    specs_count = section_list_size(sec);
+    ssec = secfile_sections_by_name_prefix(file, SUPER_SPECIALIST_SECTION_PREFIX);
+    /* Superspecialists are optional */
+    if (ssec) {
+      specs_count += section_list_size(ssec);
+    }
+    if (specs_count >= SP_MAX) {
+        ruleset_error(nullptr, LOG_ERROR,
+                      "\"%s\": Too many specialists (%d, max %d).",
+                      filename, specs_count, SP_MAX);
+        ok = FALSE;
+    }
   }
 
-  if (ok) {
-    int i = 0;
-    const char *tag;
 
-    game.control.num_specialist_types = section_list_size(sec);
+  if (ok) {
+    game.control.num_specialist_types = specs_count;
 
     section_list_iterate(sec, psection) {
       struct specialist *s = specialist_by_number(i);
-      struct requirement_vector *reqs;
-      const char *sec_name = section_name(psection);
 
-      if (!ruleset_load_names(&s->name, NULL, file, sec_name)) {
-        ok = FALSE;
+      ok = load_specialist(psection, s, file);
+
+      if (!ok) {
         break;
       }
-
-      item = secfile_lookup_str_default(file, untranslated_name(&s->name),
-                                        "%s.short_name", sec_name);
-      name_set(&s->abbreviation, NULL, item);
-
-      tag = secfile_lookup_str(file, "%s.graphic", sec_name);
-      if (tag == NULL) {
-        ruleset_error(NULL, LOG_ERROR,
-                      "\"%s\": No graphic tag for specialist at %s.",
-                      filename, sec_name);
-        ok = FALSE;
-        break;
-      }
-      sz_strlcpy(s->graphic_str, tag);
-      sz_strlcpy(s->graphic_alt,
-                 secfile_lookup_str_default(file, "-",
-                                            "%s.graphic_alt", sec_name));
-
-      reqs = lookup_req_list(file, sec_name, "reqs", specialist_rule_name(s));
-      if (reqs == NULL) {
-        ok = FALSE;
-        break;
-      }
-      requirement_vector_copy(&s->reqs, reqs);
-
-      s->helptext = lookup_strvec(file, sec_name, "helptext");
 
       if (requirement_vector_size(&s->reqs) == 0 && DEFAULT_SPECIALIST == -1) {
         DEFAULT_SPECIALIST = i;
@@ -5899,14 +6122,37 @@ static bool load_ruleset_cities(struct section_file *file,
     } section_list_iterate_end;
   }
 
-  if (ok && DEFAULT_SPECIALIST == -1) {
-    ruleset_error(NULL, LOG_ERROR,
-                  "\"%s\": must have zero reqs for at least one "
-                  "specialist type.", filename);
-    ok = FALSE;
+  if (ok){
+    if (DEFAULT_SPECIALIST == -1) {
+      ruleset_error(nullptr, LOG_ERROR,
+                    "\"%s\": must have zero reqs for at least one "
+                    "specialist type.", filename);
+      ok = FALSE;
+    } else {
+      game.control.num_normal_specialists = i;
+    }
   }
   section_list_destroy(sec);
-  sec = NULL;
+  sec = nullptr;
+
+  if (ssec) {
+    if (ok) {
+      section_list_iterate(ssec, psection) {
+        struct specialist *s = specialist_by_number(i);
+
+        ok = load_specialist(psection, s, file);
+
+        if (!ok) {
+          break;
+        }
+
+        i++;
+      } section_list_iterate_end;
+    }
+
+    section_list_destroy(ssec);
+    ssec = nullptr;
+  }
 
   if (ok) {
     /* City Parameters */
@@ -6047,8 +6293,8 @@ static bool load_ruleset_effects(struct section_file *file,
     return FALSE;
   }
 
-  (void) secfile_entry_by_path(file, "datafile.description");   /* unused */
-  (void) secfile_entry_by_path(file, "datafile.ruledit");       /* unused */
+  secfile_entry_ignore_by_path(file, "datafile.description");   /* Unused */
+  secfile_entry_ignore_by_path(file, "datafile.ruledit");       /* Unused */
 
   sec = secfile_sections_by_name_prefix(file, UEFF_SECTION_PREFIX);
 
@@ -6144,6 +6390,10 @@ static bool load_ruleset_effects(struct section_file *file,
       break;
     }
 
+    if (compat->compat_mode && compat->version < RSFORMAT_3_4) {
+      type = rscompat_effect_name_3_4(type);
+    }
+
     eff = effect_type_by_name(type, fc_strcasecmp);
     if (!effect_type_is_valid(eff)) {
       ruleset_error(NULL, LOG_ERROR,
@@ -6204,10 +6454,6 @@ static bool load_ruleset_effects(struct section_file *file,
 /**********************************************************************//**
   Print an error message if the value is out of range.
 **************************************************************************/
-static int secfile_lookup_int_default_min_max(struct section_file *file,
-                                              int def, int min, int max,
-                                              const char *path, ...)
-                                              fc__attribute((__format__ (__printf__, 5, 6)));
 static int secfile_lookup_int_default_min_max(struct section_file *file,
                                               int def, int min, int max,
                                               const char *path, ...)
@@ -8014,6 +8260,7 @@ static void send_ruleset_units(struct conn_list *dest)
     packet.unit_class_id = uclass_number(utype_class(u));
     packet.build_cost = u->build_cost;
     packet.pop_cost = u->pop_cost;
+    packet.spectype_id = specialist_index(u->spec_type);
     packet.attack_strength = u->attack_strength;
     packet.defense_strength = u->defense_strength;
     packet.move_rate = u->move_rate;
@@ -8403,7 +8650,12 @@ static void send_ruleset_terrain(struct conn_list *dest)
     packet.mining_shield_incr = pterrain->mining_shield_incr;
     packet.mining_time = pterrain->mining_time;
 
-    packet.animal = (pterrain->animal == NULL ? -1 : utype_number(pterrain->animal));
+    packet.num_animals = 0;
+    terrain_animals_iterate(pterrain, panimal) {
+      packet.animals[packet.num_animals] = utype_number(panimal);
+      packet.num_animals++;
+    } terrain_animals_iterate_end;
+
     packet.transform_result = (pterrain->transform_result
 			       ? terrain_number(pterrain->transform_result)
 			       : terrain_count());
@@ -8607,6 +8859,32 @@ static void send_ruleset_roads(struct conn_list *dest)
 }
 
 /**********************************************************************//**
+  Send the tiledefs ruleset information (all individual tiledef types)
+  to the specified connections.
+**************************************************************************/
+static void send_ruleset_tiledefs(struct conn_list *dest)
+{
+  struct packet_ruleset_tiledef packet;
+
+  tiledef_iterate(td) {
+    bv_extras extras;
+
+    packet.id = tiledef_number(td);
+    sz_strlcpy(packet.name, untranslated_name(&td->name));
+    sz_strlcpy(packet.rule_name, rule_name_get(&td->name));
+
+    BV_CLR_ALL(extras);
+    extra_type_list_iterate(td->extras, pextra) {
+      BV_SET(extras, extra_index(pextra));
+    } extra_type_list_iterate_end;
+
+    packet.extras = extras;
+
+    lsend_packet_ruleset_tiledef(dest, &packet);
+  } tiledef_iterate_end;
+}
+
+/**********************************************************************//**
   Send the goods ruleset information (all individual goods types) to the
   specified connections.
 **************************************************************************/
@@ -8792,6 +9070,31 @@ static void send_ruleset_governments(struct conn_list *dest)
 {
   struct packet_ruleset_government gov;
   struct packet_ruleset_government_ruler_title title;
+  int i;
+
+  for (i = 0; i < MAX_NUM_USER_GOVERNMENT_FLAGS; i++) {
+    struct packet_ruleset_gov_flag fpacket;
+    const char *flagname;
+    const char *helptxt;
+
+    fpacket.id = i + GOVF_USER_FLAG_1;
+
+    flagname = impr_flag_id_name(i + GOVF_USER_FLAG_1);
+    if (flagname == nullptr) {
+      fpacket.name[0] = '\0';
+    } else {
+      sz_strlcpy(fpacket.name, flagname);
+    }
+
+    helptxt = gov_flag_helptxt(i + GOVF_USER_FLAG_1);
+    if (helptxt == nullptr) {
+      fpacket.helptxt[0] = '\0';
+    } else {
+      sz_strlcpy(fpacket.helptxt, helptxt);
+    }
+
+    lsend_packet_ruleset_gov_flag(dest, &fpacket);
+  }
 
   governments_iterate(g) {
     /* Send one packet_government */
@@ -8799,6 +9102,8 @@ static void send_ruleset_governments(struct conn_list *dest)
 
     /* Shallow-copy (borrow) requirement vector */
     gov.reqs = g->reqs;
+
+    gov.flags = g->flags;
 
     sz_strlcpy(gov.name, untranslated_name(&g->name));
     sz_strlcpy(gov.rule_name, rule_name_get(&g->name));
@@ -9532,6 +9837,7 @@ void send_rulesets(struct conn_list *dest)
   send_ruleset_roads(dest);
   send_ruleset_resources(dest);
   send_ruleset_terrain(dest);
+  send_ruleset_tiledefs(dest);
   send_ruleset_goods(dest);
   send_ruleset_buildings(dest);
   send_ruleset_styles(dest);

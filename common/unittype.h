@@ -517,6 +517,8 @@ struct unit_type {
   int build_cost;                       /* Use wrappers to access this. */
   int pop_cost;                         /* Number of workers the unit contains
                                          * (e.g., settlers, engineers) */
+  struct specialist *spec_type; /* affects only founding and adding to cities */
+
   int attack_strength;
   int defense_strength;
   int move_rate;
@@ -530,7 +532,7 @@ struct unit_type {
   int firepower;
   struct combat_bonus_list *bonuses;
 
-#define U_NOT_OBSOLETED (NULL)
+#define U_NOT_OBSOLETED (nullptr)
   const struct unit_type *obsoleted_by;
   const struct unit_type *converted_to;
   int convert_time;
@@ -836,11 +838,13 @@ bool utype_player_already_has_this_unique(const struct player *pplayer,
 
 bool can_player_build_unit_direct(const struct player *p,
                                   const struct unit_type *punittype,
+                                  const enum req_problem_type prob_type,
                                   bool consider_reg_impr_req);
 bool can_player_build_unit_later(const struct player *p,
                                  const struct unit_type *punittype);
 bool can_player_build_unit_now(const struct player *p,
-                               const struct unit_type *punittype);
+                               const struct unit_type *punittype,
+                               const enum req_problem_type prob_type);
 
 #define utype_fuel(ptype) (ptype)->fuel
 
@@ -861,7 +865,7 @@ const struct unit_type *unit_type_array_last(void);
 #define unit_type_iterate(_p)                                           \
 {                                                                       \
   struct unit_type *_p = unit_type_array_first();                       \
-  if (NULL != _p) {                                                     \
+  if (_p != nullptr) {                                                  \
     const struct unit_type *_end_##_p = unit_type_array_last();         \
     for (; _p <= _end_##_p; _p++) {
 
@@ -914,7 +918,7 @@ const struct unit_class *unit_class_array_last(void);
 #define unit_class_iterate(_p)                                          \
 {                                                                       \
   struct unit_class *_p = unit_class_array_first();                     \
-  if (NULL != _p) {                                                     \
+  if (_p != nullptr) {                                                  \
     const struct unit_class *_end_##_p = unit_class_array_last();       \
     for (; _p <= _end_##_p; _p++) {
 

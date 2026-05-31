@@ -31,6 +31,7 @@ struct audio_plugin {
   char name[MAX_AUDIO_NAME_LEN];
   char descr[MAX_AUDIO_DESCR_LEN];
   bool initialized;
+  bool dummy;
   bool (*init) (struct audio_plugin *self);
   void (*shutdown) (struct audio_plugin *self);
   void (*stop) (void);
@@ -38,12 +39,15 @@ struct audio_plugin {
   double (*get_volume) (void);
   void (*set_volume) (double volume);
   bool (*play) (const char *const tag, const char *const path, bool repeat,
-                audio_finished_callback cb);
+                bool music, audio_finished_callback cb);
   void (*pause)(void);
   void (*resume)(void);
 };
 
 enum music_usage { MU_MENU, MU_INGAME };
+
+/* Sound effects do not have style. */
+enum keep_style { KS_SND_EFFECT, KS_KEEP, KS_CHANGE };
 
 struct strvec;
 struct option;
@@ -75,6 +79,8 @@ void audio_set_volume(double volume);
 
 bool audio_select_plugin(const char *const name);
 const char *audio_get_all_plugin_names(void);
+
+bool audio_is_dummy_plugin(void);
 
 #ifdef __cplusplus
 }

@@ -25,6 +25,7 @@
 
 /* server */
 #include "aiiface.h"
+#include "plrhand.h"
 #include "setcompat.h"
 #include "settings.h"
 #include "unittools.h"
@@ -85,6 +86,8 @@ static void compat_load_030300(struct loaddata *loading, enum sgf_version format
 static void compat_load_030400(struct loaddata *loading, enum sgf_version format_class);
 static void compat_post_load_030100(struct loaddata *loading,
                                     enum sgf_version format_class);
+static void compat_post_load_030300(struct loaddata *loading,
+                                    enum sgf_version format_class);
 
 #ifdef FREECIV_DEV_SAVE_COMPAT
 static void compat_load_dev(struct loaddata *loading);
@@ -131,7 +134,7 @@ static struct compatibility compat[] = {
   /* version 51 to 59 are reserved for possible changes in 3.1.x */
   { 60, compat_load_030200, NULL },
   /* version 61 to 69 are reserved for possible changes in 3.2.x */
-  { 70, compat_load_030300, NULL },
+  { 70, compat_load_030300, compat_post_load_030300 },
   /* version 71 to 79 are reserved for possible changes in 3.3.x */
   { 80, compat_load_030400, NULL },
   /* Current savefile version is listed above this line; it corresponds to
@@ -195,8 +198,8 @@ void sg_load_compat(struct loaddata *loading, enum sgf_version format_class)
   Some compatibility needs access to game state not available in
   sg_load_compat(). Do those here.
 
-  This function is called after a savegame has loaded the game state. The
-  data should be changed in the game state since the game already is done
+  This function is called after a savegame has loaded the game state.
+  The data should be changed in the game state since the game already is done
   loading. Prefer using sg_load_compat() when possible.
 ****************************************************************************/
 void sg_load_post_load_compat(struct loaddata *loading,
@@ -461,7 +464,7 @@ static void compat_load_020400(struct loaddata *loading,
           for (p = 0; p < maxslots; p++) {
             l = p / 32;
             for (x = 0; x < xsize; x++) {
-              /* This test causes bit-shifts of >=32 (undefined behaviour), but
+              /* This test causes bit-shifts of >=32 (undefined behavior), but
                * on common platforms, information happens not to be lost, just
                * oddly arranged. */
               if (known_row_old[l * xsize + x] & (1u << (p - l * 8))) {
@@ -510,9 +513,9 @@ static void compat_load_020400(struct loaddata *loading,
         /* In 2.3.x and prior, saveturns=0 meant no turn-based saves.
          * This is now controlled by the "autosaves" setting. */
         if (!fc_strcasecmp("saveturns", name)) {
-          /* XXX: hardcodes details from GAME_AUTOSAVES_DEFAULT
+          /* XXX: Hardcodes details from GAME_AUTOSAVES_DEFAULT
            * and settings.c:autosaves_name() (but these defaults reflect
-           * 2.3's behaviour). */
+           * 2.3's behavior). */
           const char *const nosave = "GAMEOVER|QUITIDLE|INTERRUPT";
           const char *const save = "TURN|GAMEOVER|QUITIDLE|INTERRUPT";
           int nturns;
@@ -2047,8 +2050,8 @@ static void compat_load_030200(struct loaddata *loading,
         if (!gamestart_valid) {
           /* Older savegames saved these values even when they were not valid.
            * Silence warnings caused by them. */
-          (void) secfile_entry_lookup(loading->file, "settings.set%d.gamestart", i);
-          (void) secfile_entry_lookup(loading->file, "settings.set%d.gamesetdef", i);
+          secfile_entry_ignore(loading->file, "settings.set%d.gamestart", i);
+          secfile_entry_ignore(loading->file, "settings.set%d.gamesetdef", i);
         }
 
         if (!fc_strcasecmp("compresstype", name)) {
@@ -2322,8 +2325,8 @@ static void compat_load_030200(struct loaddata *loading,
                                              "savefile.diplstate_type_size");
 
     for (i = 0; i < dscount; i++) {
-      (void) secfile_entry_lookup(loading->file,
-                                  "savefile.diplstate_type_vector,%d", i);
+      secfile_entry_ignore(loading->file,
+                           "savefile.diplstate_type_vector,%d", i);
     }
   }
 
@@ -2652,6 +2655,25 @@ static void compat_load_030300(struct loaddata *loading,
 }
 
 /************************************************************************//**
+  Update loaded game data from 3.3.x to something usable by 3.3.0.
+****************************************************************************/
+static void compat_post_load_030300(struct loaddata *loading,
+                                    enum sgf_version format_class)
+{
+  /* Check status and return if not OK (sg_success FALSE). */
+  sg_check_ret();
+
+  /* Capital information was not saved in older savegames,
+   * so we have no capital setup at all at the moment.
+   * Best we can do is to do recalculation now. It might be
+   * a bit off compared to the situation before the game was saved,
+   * but definitely better than not setting capitals at all. */
+  players_iterate_alive(pplayer) {
+    update_capital(pplayer);
+  } players_iterate_alive_end;
+}
+
+/************************************************************************//**
   Translate savegame secfile data from 3.3.x to 3.4.0 format.
   Note that even after 2.6 savegame has gone through all the compatibility
   functions, it's still 2.6 savegame in the sense that savegame2.c, and not
@@ -2884,8 +2906,8 @@ static void compat_load_dev(struct loaddata *loading)
           /* Older savegames saved gamestart values even when they were not valid.
            * Silence warnings caused by them. */
           for (i = 0; i < set_count; i++) {
-            (void) secfile_entry_lookup(loading->file, "settings.set%d.gamestart", i);
-            (void) secfile_entry_lookup(loading->file, "settings.set%d.gamesetdef", i);
+            secfile_entry_ignore(loading->file, "settings.set%d.gamestart", i);
+            secfile_entry_ignore(loading->file, "settings.set%d.gamesetdef", i);
           }
         }
       }

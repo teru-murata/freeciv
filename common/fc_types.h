@@ -53,6 +53,7 @@ extern "C" {
 #define MAX_ACHIEVEMENT_TYPES 40
 #define MAX_NUM_ACTION_AUTO_PERFORMERS 12
 #define MAX_NUM_MULTIPLIERS 50
+#define MAX_TILEDEFS 8
 #define MAX_NUM_LEADERS MAX_NUM_ITEMS /* Used in the network protocol. */
 #define MAX_NUM_NATION_SETS 32 /* Used in the network protocol.
                                 * RULESET_NATION_SETS packet may become too big
@@ -63,6 +64,7 @@ extern "C" {
 #define MAX_NUM_STARTPOS_NATIONS 1024 /* Used in the network protocol. */
 #define MAX_CALENDAR_FRAGMENTS 52     /* Used in the network protocol. */
 #define MAX_NUM_TECH_CLASSES   16     /* Used in the network protocol. */
+#define MAX_NUM_ANIMALS        32     /* Used in the network protocol. */
 
 /* Changing these will probably break network compatibility. */
 #define MAX_LEN_NAME        48
@@ -520,7 +522,7 @@ enum req_problem_type {
   (x == RPT_CERTAIN ? RPT_POSSIBLE : RPT_CERTAIN)
 
 /* Originally in requirements.h, bumped up and revised to unify with
- * city_production and worklists.  Functions remain in requirements.c
+ * city_production and worklists. Functions remain in requirements.c
  * Used in the network protocol. */
 typedef union {
   struct advance *advance;
@@ -535,6 +537,7 @@ typedef union {
   struct unit_class *uclass;
   const struct unit_type *utype;
   struct extra_type *extra;
+  struct tiledef *tiledef;
   struct achievement *achievement;
   struct nation_group *nationgroup;
   struct nation_style *style;
@@ -554,6 +557,7 @@ typedef union {
   Output_type_id outputtype;
   int terrainclass;			/* enum terrain_class */
   int terrainalter;                     /* enum terrain_alteration */
+  int govflag;                          /* enum gov_flag_id */
   int unitclassflag;			/* enum unit_class_flag_id */
   int unitflag;				/* enum unit_flag_id */
   int terrainflag;                      /* enum terrain_flag_id */
@@ -568,12 +572,14 @@ typedef union {
   enum impr_flag_id impr_flag;
   enum plr_flag_id plr_flag;
   int minmoves;
-  int max_tile_units;
+  int max_tile_total_units;
+  int max_tile_top_units;
   int minveteran;
   int min_hit_points;
   int age;
   int form_age;
   int min_techs;
+  int future_techs;
   int min_cities;
   int latitude;
   int distance_sq;
@@ -1093,6 +1099,15 @@ typedef float adv_want;
 #define SPECENUM_VALUE1 CACQ_FOUNDED
 #define SPECENUM_VALUE1NAME "Founded"
 #include "specenum_gen.h"
+
+BV_DEFINE(bv_tiledefs, MAX_TILEDEFS);
+
+struct access_area {
+  const struct player *plr;
+  struct city_list *cities;
+  bool capital;
+  bv_tiledefs tiledefs;
+};
 
 #ifdef __cplusplus
 }

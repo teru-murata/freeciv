@@ -44,6 +44,8 @@ enum effect_type req_base_effects[] =
   {
     EFT_CITY_VISION_RADIUS_SQ,
     EFT_MAX_RATES,
+    EFT_UPKEEP_PCT,
+    EFT_TECH_COST_FACTOR,
     EFT_COUNT
   };
 
@@ -400,6 +402,7 @@ static bool sanity_check_req_set(rs_conversion_logger logger,
       break;
 
     case VUT_MINTECHS:
+    case VUT_FUTURETECHS:
       /* At ranges 'Player' and 'World' */
       if (rc > 2) {
         ruleset_error(logger, LOG_ERROR,
@@ -420,8 +423,11 @@ static bool sanity_check_req_set(rs_conversion_logger logger,
     case VUT_WRAP:
       /* Can have multiple, since it's flag based (wrapx & wrapy) */
     case VUT_EXTRA:
+    case VUT_TILEDEF:
+    case VUT_TILEDEF_CONNECTED:
       /* Note that there can be more than 1 extra / tile. */
-    case VUT_MAXTILEUNITS:
+    case VUT_MAXTILETOTALUNITS:
+    case VUT_MAXTILETOPUNITS:
       /* Can require different numbers on e.g. local/adjacent tiles. */
     case VUT_NATION:
       /* Can require multiple nations at Team/Alliance/World range. */
@@ -439,6 +445,7 @@ static bool sanity_check_req_set(rs_conversion_logger logger,
     case VUT_UCLASS:
     case VUT_TILE_REL:
       /* Can check different properties. */
+    case VUT_GOVFLAG:
     case VUT_UTFLAG:
     case VUT_UCFLAG:
     case VUT_TERRFLAG:
@@ -1517,14 +1524,15 @@ bool sanity_check_ruleset_data(struct rscompat_info *compat)
   } music_styles_re_active_iterate_end;
 
   terrain_re_active_iterate(pterr) {
-    if (pterr->animal != NULL) {
-      if (!is_native_to_class(utype_class(pterr->animal), pterr, NULL)) {
+    terrain_animals_iterate(pterr, panimal) {
+      if (!is_native_to_class(utype_class(panimal), pterr, nullptr)) {
         ruleset_error(logger, LOG_ERROR,
                       _("%s has %s as animal to appear, but it's not native to the terrain."),
-                      terrain_rule_name(pterr), utype_rule_name(pterr->animal));
+                      terrain_rule_name(pterr), utype_rule_name(panimal));
         ok = FALSE;
+        break;
       }
-    }
+    } terrain_animals_iterate_end
 
     terrain_resources_iterate(pterr, pres, freq) {
       (void) freq;

@@ -68,7 +68,7 @@ static struct mfcb_data
 
 static int audio_play_tag(struct section_file *sfile,
                           const char *tag, bool repeat,
-                          int exclude, bool keep_old_style);
+                          int exclude, enum keep_style keep_old_style);
 
 static void audio_shutdown_atexit(void);
 
@@ -363,8 +363,10 @@ void audio_real_init(const char *const soundset_name,
   }
 
 #ifdef AUDIO_SDL
-  if (audio_select_plugin("sdl")) return; 
-#endif
+  if (audio_select_plugin("sdl")) {
+    return;
+  }
+#endif /* AUDIO_SDL */
   log_normal(_("No real audio subsystem managed to initialize!"));
   log_normal(_("Perhaps there is some misconfiguration or bad permissions."));
   log_normal(_("Proceeding with sound support disabled."));
@@ -415,7 +417,7 @@ static void music_finished_callback(void)
 
   if (usage_enabled) {
     current_track = audio_play_tag(mfcb.sfile, mfcb.tag, TRUE, current_track,
-                                   FALSE);
+                                   KS_CHANGE);
   }
 }
 
@@ -425,7 +427,7 @@ static void music_finished_callback(void)
 **************************************************************************/
 static int audio_play_tag(struct section_file *sfile,
                           const char *tag, bool repeat, int exclude,
-                          bool keep_old_style)
+                          enum keep_style keep_old_style)
 {
   const char *soundfile;
   const char *fullpath = NULL;
@@ -477,7 +479,7 @@ static int audio_play_tag(struct section_file *sfile,
     }
 
     if (repeat) {
-      if (!keep_old_style) {
+      if (keep_old_style != KS_KEEP) {
         mfcb.sfile = sfile;
         mfcb.tag = tag;
       }
@@ -498,7 +500,8 @@ static int audio_play_tag(struct section_file *sfile,
     }
   }
 
-  if (!plugins[selected_plugin].play(tag, fullpath, repeat, cb)) {
+  if (!plugins[selected_plugin].play(tag, fullpath, repeat,
+                                     keep_old_style != KS_SND_EFFECT, cb)) {
     return -1;
   }
 
@@ -510,14 +513,14 @@ static int audio_play_tag(struct section_file *sfile,
 **************************************************************************/
 static bool audio_play_sound_tag(const char *tag, bool repeat)
 {
-  return (audio_play_tag(ss_tagfile, tag, repeat, -1, FALSE) >= 0);
+  return (audio_play_tag(ss_tagfile, tag, repeat, -1, KS_SND_EFFECT) >= 0);
 }
 
 /**********************************************************************//**
   Play tag from music set
 **************************************************************************/
 static int audio_play_music_tag(const char *tag, bool repeat,
-                                bool keep_old_style)
+                                enum keep_style keep_old_style)
 {
   return audio_play_tag(ms_tagfile, tag, repeat, -1, keep_old_style);
 }
@@ -552,7 +555,7 @@ void audio_play_sound(const char *const tag, const char *const alt_tag,
   music.
 **************************************************************************/
 static void real_audio_play_music(const char *const tag, char *const alt_tag,
-                                  bool keep_old_style)
+                                  enum keep_style keep_old_style)
 {
   char *pretty_alt_tag = alt_tag ? alt_tag : "(null)";
 
@@ -580,7 +583,7 @@ void audio_play_music(const char *const tag, char *const alt_tag,
 {
   current_usage = usage;
 
-  real_audio_play_music(tag, alt_tag, FALSE);
+  real_audio_play_music(tag, alt_tag, KS_CHANGE);
 }
 
 /**********************************************************************//**
@@ -597,7 +600,7 @@ void audio_play_track(const char *const tag, char *const alt_tag)
     audio_stop();
   }
 
-  real_audio_play_music(tag, alt_tag, TRUE);
+  real_audio_play_music(tag, alt_tag, KS_KEEP);
 }
 
 /**********************************************************************//**
@@ -706,4 +709,12 @@ const char *audio_get_all_plugin_names(void)
   }
   sz_strlcat(buffer, "]");
   return buffer;
+}
+
+/**********************************************************************//**
+  Is the currently active plugin dummy one?
+**************************************************************************/
+bool audio_is_dummy_plugin(void)
+{
+  return plugins[selected_plugin].dummy;
 }

@@ -58,8 +58,8 @@ struct resource_type {
 
 /* === */
 
-#define T_NONE (NULL) /* A special flag meaning no terrain type. */
-#define T_UNKNOWN (NULL) /* An unknown terrain. */
+#define T_NONE (nullptr) /* A special flag meaning no terrain type. */
+#define T_UNKNOWN (nullptr) /* An unknown terrain. */
 
 /* The first terrain value. */
 #define T_FIRST 0
@@ -89,13 +89,13 @@ struct terrain {
 
   enum terrain_class tclass;
 
-  int movement_cost; /* whole MP, not scaled by SINGLE_MOVE */
+  int movement_cost; /* Whole MP, not scaled by SINGLE_MOVE */
   int defense_bonus; /* % defense bonus - defaults to zero */
 
   int output[O_LAST];
 
-  struct extra_type **resources; /* NULL-terminated */
-  int *resource_freq; /* same length as resources */
+  struct extra_type **resources; /* nullptr-terminated */
+  int *resource_freq; /* Same length as resources */
 
 #define RESOURCE_FREQUENCY_MINIMUM (0)
 #define RESOURCE_FREQUENCY_DEFAULT (1)
@@ -127,9 +127,10 @@ struct terrain {
   /* Currently only clean times, but named for future */
   int extra_removal_times[MAX_EXTRA_TYPES];
 
-  const struct unit_type *animal;
+  int num_animals;
+  const struct unit_type **animals;
 
-  /* May be NULL if the transformation is impossible. */
+  /* May be nullptr if the transformation is impossible. */
   struct terrain *warmer_wetter_result, *warmer_drier_result;
   struct terrain *cooler_wetter_result, *cooler_drier_result;
 
@@ -177,14 +178,14 @@ const char *terrain_name_translation(const struct terrain *pterrain);
 
 bool is_terrain_flag_card_near(const struct civ_map *nmap,
                                const struct tile *ptile,
-			       enum terrain_flag_id flag);
+                               enum terrain_flag_id flag);
 bool is_terrain_flag_near_tile(const struct civ_map *nmap,
                                const struct tile *ptile,
-			       enum terrain_flag_id flag);
+                               enum terrain_flag_id flag);
 int count_terrain_flag_near_tile(const struct civ_map *nmap,
                                  const struct tile *ptile,
-				 bool cardinal_only, bool percentage,
-				 enum terrain_flag_id flag);
+                                 bool cardinal_only, bool percentage,
+                                 enum terrain_flag_id flag);
 void user_terrain_flags_init(void);
 void user_terrain_flags_free(void);
 void set_user_terrain_flag_name(enum terrain_flag_id id, const char *name, const char *helptxt);
@@ -202,11 +203,11 @@ bool terrain_has_resource(const struct terrain *pterrain,
 /* Functions to operate on a general terrain type. */
 bool is_terrain_card_near(const struct civ_map *nmap,
                           const struct tile *ptile,
-			  const struct terrain *pterrain,
+                          const struct terrain *pterrain,
                           bool check_self);
 bool is_terrain_near_tile(const struct civ_map *nmap,
                           const struct tile *ptile,
-			  const struct terrain *pterrain,
+                          const struct terrain *pterrain,
                           bool check_self);
 int count_terrain_property_near_tile(const struct civ_map *nmap,
                                      const struct tile *ptile,
@@ -263,15 +264,15 @@ void terrains_free(void);
 struct terrain *terrain_array_first(void);
 const struct terrain *terrain_array_last(void);
 
-#define terrain_type_iterate(_p)					\
-{									\
-  struct terrain *_p = terrain_array_first();				\
-  if (NULL != _p) {							\
+#define terrain_type_iterate(_p)                                        \
+{                                                                       \
+  struct terrain *_p = terrain_array_first();                           \
+  if (_p != nullptr) {                                                  \
     for (; _p <= terrain_array_last(); _p++) {
 
-#define terrain_type_iterate_end					\
-    }									\
-  }									\
+#define terrain_type_iterate_end                                        \
+    }                                                                   \
+  }                                                                     \
 }
 
 #define terrain_re_active_iterate(_p)                      \
@@ -283,16 +284,28 @@ const struct terrain *terrain_array_last(void);
   } terrain_type_iterate_end;
 
 #define terrain_resources_iterate(pterrain, _res, _freq)                  \
-  if (NULL != pterrain && NULL != pterrain->resources) {                  \
+  if (pterrain != nullptr && pterrain->resources != nullptr) {            \
     int _res##_index;                                                     \
     for (_res##_index = 0;                                                \
-         pterrain->resources[_res##_index] != NULL;                       \
+         pterrain->resources[_res##_index] != nullptr;                    \
          _res##_index++) {                                                \
       struct extra_type *_res = pterrain->resources[_res##_index];        \
       int _freq = pterrain->resource_freq[_res##_index];
 
 #define terrain_resources_iterate_end                                     \
     }                                                                     \
+  }
+
+#define terrain_animals_iterate(pterrain, _animal)                          \
+  if (pterrain != nullptr && pterrain->num_animals > 0) {                   \
+    int _animal##_index;                                                    \
+    for (_animal##_index = 0;                                               \
+         _animal##_index < pterrain->num_animals;                           \
+         _animal##_index++) {                                               \
+      const struct unit_type *_animal = pterrain->animals[_animal##_index];
+
+#define terrain_animals_iterate_end                                         \
+    }                                                                       \
   }
 
 #ifdef __cplusplus

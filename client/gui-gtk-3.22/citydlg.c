@@ -1669,7 +1669,8 @@ static struct city_dialog *create_city_dialog(struct city *pcity)
                                  canvas_width, canvas_height);
 
   pdialog->shell = gtk_dialog_new();
-  gtk_window_set_title(GTK_WINDOW(pdialog->shell), city_name_get(pcity));
+  gtk_window_set_title(GTK_WINDOW(pdialog->shell),
+                      city_name_getx(pcity));
   setup_dialog(pdialog->shell, toplevel);
   gtk_window_set_role(GTK_WINDOW(pdialog->shell), "city");
 
@@ -1835,28 +1836,28 @@ static void city_dialog_update_title(struct city_dialog *pdialog)
   if (city_unhappy(pdialog->pcity)) {
     /* TRANS: city dialog title */
     buf = g_strdup_printf(_("<b>%s</b> - %s citizens - DISORDER"),
-                          city_name_get(pdialog->pcity),
+                          city_name_getx(pdialog->pcity),
                           population_to_text(city_population(pdialog->pcity)));
   } else if (city_celebrating(pdialog->pcity)) {
     /* TRANS: city dialog title */
     buf = g_strdup_printf(_("<b>%s</b> - %s citizens - celebrating"),
-                          city_name_get(pdialog->pcity),
+                          city_name_getx(pdialog->pcity),
                           population_to_text(city_population(pdialog->pcity)));
   } else if (city_happy(pdialog->pcity)) {
     /* TRANS: city dialog title */
     buf = g_strdup_printf(_("<b>%s</b> - %s citizens - happy"),
-                          city_name_get(pdialog->pcity),
+                          city_name_getx(pdialog->pcity),
                           population_to_text(city_population(pdialog->pcity)));
   } else {
     /* TRANS: city dialog title */
     buf = g_strdup_printf(_("<b>%s</b> - %s citizens"),
-                          city_name_get(pdialog->pcity),
+                          city_name_getx(pdialog->pcity),
                           population_to_text(city_population(pdialog->pcity)));
   }
 
   now = gtk_label_get_text(GTK_LABEL(pdialog->name_label));
   if (strcmp(now, buf) != 0) {
-    gtk_window_set_title(GTK_WINDOW(pdialog->shell), city_name_get(pdialog->pcity));
+    gtk_window_set_title(GTK_WINDOW(pdialog->shell), city_name_getx(pdialog->pcity));
     gtk_label_set_markup(GTK_LABEL(pdialog->name_label), buf);
   }
 
@@ -1873,8 +1874,19 @@ static void city_dialog_update_citizens(struct city_dialog *pdialog)
   int citizen_bar_width, citizen_bar_height;
   struct city *pcity = pdialog->pcity;
   int num_citizens = get_city_citizen_types(pcity, FEELING_FINAL, categories);
+  int num_supers
+    = city_try_fill_superspecialists(pcity,
+                                     ARRAY_SIZE(categories) - num_citizens,
+                                     &categories[num_citizens]);
   cairo_t *cr;
 
+  if (num_supers >= 0) {
+    /* Just draw superspecialists in the common roster */
+    num_citizens += num_supers;
+  } else {
+    /* FIXME: show them in some compact way */
+    num_citizens = ARRAY_SIZE(categories);
+  }
   /* If there is not enough space we stack the icons. We draw from left to */
   /* right. width is how far we go to the right for each drawn pixmap. The */
   /* last icon is always drawn in full, and so has reserved                */
@@ -1938,9 +1950,13 @@ static void city_dialog_update_information(GtkWidget **info_ebox,
   struct city *pcity = pdialog->pcity;
   int granaryturns;
   int non_workers = city_specialists(pcity);
+  int supers = city_superspecialists(pcity);
 
   /* fill the buffers with the necessary info */
-  if (non_workers) {
+  if (supers) {
+    fc_snprintf(buf[INFO_SIZE], sizeof(buf[INFO_SIZE]), "%3d (%3d+%d)",
+                pcity->size, non_workers, supers);
+  } else if (non_workers) {
     fc_snprintf(buf[INFO_SIZE], sizeof(buf[INFO_SIZE]), "%3d (%3d)",
                 pcity->size, non_workers);
   } else {
@@ -2149,7 +2165,8 @@ static void city_dialog_update_building(struct city_dialog *pdialog)
     name_and_sort_items(targets, targets_used, items, FALSE, pcity);
 
     for (item = 0; item < targets_used; item++) {
-      if (can_city_build_now(&(wld.map), pcity, &items[item].item)) {
+      if (can_city_build_now(&(wld.map), pcity, &items[item].item,
+                             RPT_CERTAIN)) {
         const char *name;
         struct sprite* sprite;
         GdkPixbuf *pix;
