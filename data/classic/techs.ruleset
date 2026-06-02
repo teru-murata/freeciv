@@ -873,3 +873,197 @@ req2     = "None"
 flags    = ""
 graphic     = "a.writing"
 graphic_alt = "-"
+
+[advance_record_keeping]
+name     = _("Record Keeping")
+req1     = "Writing"
+req2     = "Code of Laws"
+flags    = ""
+graphic     = "a.writing"
+graphic_alt = "-"
+helptext = _("Enables administrative records, taxation, inventories, and long-distance commercial accounting.")
+
+[advance_algebra]
+name     = _("Algebra")
+req1     = "Mathematics"
+req2     = "Record Keeping"
+flags    = ""
+graphic     = "a.mathematics"
+graphic_alt = "-"
+helptext = _("Strengthens abstract calculation, administration, astronomy, and later scientific traditions.")
+
+[advance_translation_movement]
+name     = _("Translation Movement")
+req1     = "Literacy"
+req2     = "Philosophy"
+flags    = ""
+graphic     = "a.literacy"
+graphic_alt = "-"
+helptext = _("Connects scholarly traditions through translation, commentary, and cross-cultural learning.")
+
+[advance_house_of_wisdom]
+name     = _("House of Wisdom")
+req1     = "Translation Movement"
+req2     = "Algebra"
+flags    = ""
+graphic     = "a.university"
+graphic_alt = "-"
+helptext = _("Represents organized scholarship, translation, mathematics, medicine, and astronomy.")
+
+[advance_astronomical_tables]
+name     = _("Astronomical Tables")
+req1     = "Algebra"
+req2     = "Astronomy"
+flags    = ""
+graphic     = "a.astronomy"
+graphic_alt = "-"
+helptext = _("Improves astronomy, calendars, navigation, and mathematical prediction.")
+
+[advance_astrolabe]
+name     = _("Astrolabe")
+req1     = "Astronomical Tables"
+req2     = "Seafaring"
+flags    = ""
+graphic     = "a.navigation"
+graphic_alt = "-"
+helptext = _("Provides a Middle Eastern route toward advanced navigation.")
+
+[advance_caravanserai]
+name     = _("Caravanserai")
+req1     = "Trade"
+req2     = "Horseback Riding"
+flags    = ""
+graphic     = "a.trade"
+graphic_alt = "-"
+helptext = _("Supports long-distance overland trade, caravan routes, and commercial exchange.")
+
+[advance_credit_instruments]
+name     = _("Credit Instruments")
+req1     = "Caravanserai"
+req2     = "Currency"
+flags    = ""
+graphic     = "a.banking"
+graphic_alt = "a.trade"
+helptext = _("Develops credit, bills, contracts, and financial instruments for long-distance trade.")
+
+[advance_distillation]
+name     = _("Distillation")
+req1     = "Alchemy"
+req2     = "Pottery"
+flags    = ""
+graphic     = "a.chemistry"
+graphic_alt = "a.alchemy"
+helptext = _("Improves chemical techniques, medicine, perfumes, spirits, and later industrial chemistry.")
+
+[advance_bimaristan]
+name     = _("Bimaristan")
+req1     = "Medicine"
+req2     = "House of Wisdom"
+flags    = ""
+graphic     = "a.medicine"
+graphic_alt = "a.university"
+helptext = _("Represents organized hospitals, medical education, and public health institutions.")
+
+[advance_confucian_classics]
+name     = _("Confucian Classics")
+req1     = "Literacy"
+req2     = "Ceremonial Burial"
+flags    = ""
+graphic     = "a.philosophy"
+graphic_alt = "-"
+helptext = _("Opens a Chinese ethical, educational, and administrative tradition.")
+
+[advance_legalist_administration]
+name     = _("Legalist Administration")
+req1     = "Code of Laws"
+req2     = "Warrior Code"
+flags    = ""
+graphic     = "a.code_of_laws"
+graphic_alt = "-"
+helptext = _("Develops centralized law, punishment, bureaucracy, and military administration.")
+
+[advance_imperial_bureaucracy]
+name     = _("Imperial Bureaucracy")
+req1     = "Confucian Classics"
+req2     = "Code of Laws"
+flags    = ""
+graphic     = "a.the_republic"
+graphic_alt = "a.code_of_laws"
+helptext = _("Creates a durable administrative state based on officials, records, and centralized authority.")
+
+[advance_imperial_examination]
+name     = _("Imperial Examination")
+req1     = "Imperial Bureaucracy"
+req2     = "Literacy"
+flags    = ""
+graphic     = "a.university"
+graphic_alt = "-"
+helptext = _("Uses formal examinations to recruit officials and strengthen education, administration, and scholarship.")
+
+[advance_paper_making]
+name     = _("Paper Making")
+req1     = "Writing"
+req2     = "Pottery"
+flags    = ""
+graphic     = "a.literacy"
+graphic_alt = "-"
+helptext = _("Enables cheap writing materials and supports administration, education, and printing.")
+
+[advance_woodblock_printing]
+name     = _("Woodblock Printing")
+req1     = "Paper Making"
+req2     = "Literacy"
+flags    = ""
+graphic     = "a.invention"
+graphic_alt = "a.literacy"
+helptext = _("Allows texts, images, and knowledge to be reproduced at scale.")
+
+[advance_movable_type]
+name     = _("Movable Type")
+req1     = "Woodblock Printing"
+req2     = "Engineering"
+flags    = ""
+graphic     = "a.invention"
+graphic_alt = "-"
+helptext = _("Improves the flexibility and scalability of printing technology.")
+
+[advance_canal_lock]
+name     = _("Canal Lock")
+req1     = "Hydraulic Engineering"
+req2     = "Engineering"
+flags    = ""
+graphic     = "a.engineering"
+graphic_alt = "-"
+helptext = _("Improves canals, waterways, transport, irrigation, and river engineering.")
+
+[advance_compass]
+name     = _("Compass")
+req1     = "Magnetism"
+req2     = "Seafaring"
+flags    = ""
+graphic     = "a.navigation"
+graphic_alt = "-"
+helptext = _("Provides a Chinese route toward oceanic navigation and maritime coordination.")
+
+[advance_fire_lance]
+name     = _("Fire Lance")
+req1     = "Alchemy"
+req2     = "Iron Working"
+flags    = ""
+graphic     = "a.gunpowder"
+graphic_alt = "-"
+helptext = _("Represents early gunpowder weapons and opens a Chinese military route toward later firearms.")
+
+[advance_rocket_cart]
+name     = _("Rocket Cart")
+req1     = "Fire Lance"
+req2     = "Engineering"
+flags    = ""
+graphic     = "a.gunpowder"
+graphic_alt = "a.engineering"
+helptext = _("Develops early rocket artillery and pyrotechnic military systems.")
+
+; TODO: Add Oceanic Navigation in a later PR to connect Compass + Astrolabe to Navigation.
+; TODO: Later PR should decide whether Fire Lance feeds Gunpowder, Leadership, Tactics, or Rocket Cart units.
+; TODO: Connect Imperial Bureaucracy to Civil Service as a precursor in a later PR.
+; TODO: House of Wisdom is a future scholarly bridge toward University / Medicine / Optics.
